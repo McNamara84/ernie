@@ -173,22 +173,19 @@ test.describe('Spatial and Temporal Coverage', () => {
             }
         });
 
-        test('formats coordinates to 6 decimal places', async ({ page }) => {
+        test('keeps up to 8 decimal places of a coordinate', async ({ page }) => {
             // Add a coverage entry
             const addButton = page.getByRole('button', { name: /add.*coverage entry/i }).first();
 
             if (await addButton.isVisible()) {
                 await addButton.click();
 
-                // Enter coordinate with more than 6 decimals
+                // Enter coordinate with more than 8 decimals
                 const latMinInput = page.locator('#lat-min').first();
                 await latMinInput.fill('48.123456789');
                 await latMinInput.blur();
 
-                // Should be formatted to 6 decimals
-                const value = await latMinInput.inputValue();
-                const decimals = value.split('.')[1];
-                expect(decimals?.length || 0).toBeLessThanOrEqual(6);
+                await expect(latMinInput).toHaveValue('48.12345678');
             }
         });
 

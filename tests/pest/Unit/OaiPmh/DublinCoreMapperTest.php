@@ -253,9 +253,7 @@ it('maps dc:coverage from geo locations with point coordinates', function () {
     $this->resource->load('geoLocations');
     $dc = $this->mapper->map($this->resource);
 
-    expect($dc['coverage'][0])->toContain('Point(')
-        ->and($dc['coverage'][0])->toContain('52.3906')
-        ->and($dc['coverage'][0])->toContain('13.0645');
+    expect($dc['coverage'])->toBe(['Point(52.3906, 13.0645)']);
 });
 
 it('maps dc:coverage from geo locations with bounding box', function () {
@@ -270,7 +268,5 @@ it('maps dc:coverage from geo locations with bounding box', function () {
     $this->resource->load('geoLocations');
     $dc = $this->mapper->map($this->resource);
 
-    expect($dc['coverage'][0])->toContain('Box(')
-        ->and($dc['coverage'][0])->toContain('50')
-        ->and($dc['coverage'][0])->toContain('15');
+    expect($dc['coverage'])->toBe(['Box(50, 10, 55, 15)']);
 });

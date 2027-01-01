@@ -143,15 +143,30 @@ it('aggregates IGSN material categories without changing compatibility counts', 
         ->and(array_sum($result['features'][0]['composition']['counts']))->toBe($result['features'][0]['count']);
 });
 
-it('keeps shapes clustered until the configured detail zoom', function (): void {
+it('returns a single shape as a resource and its full geometry from the configured detail zoom', function (): void {
     $service = new PortalMapClusterService;
     $shape = portalMapClusterLocation(1, 52.5, 13.4, 'polygon');
 
-    $overview = $service->cluster([$shape], portalMapClusterViewport(), 9);
-    $detail = $service->cluster([$shape], portalMapClusterViewport(), 10);
+    $overview = $service->cluster([$shape], portalMapClusterViewport(), 9)['features'];
+    $detail = $service->cluster([$shape], portalMapClusterViewport(), 10)['features'];
 
-    expect($overview['features'][0]['kind'])->toBe('cluster')
-        ->and($detail['features'][0]['kind'])->toBe('resource-candidate');
+    expect($overview)->toHaveCount(1)
+        ->and($overview[0]['kind'])->toBe('resource-candidate')
+        ->and($overview[0]['locationId'])->toBe(1)
+        ->and($overview[0]['fullGeometry'])->toBeFalse()
+        ->and($detail[0]['kind'])->toBe('resource-candidate')
+        ->and($detail[0]['fullGeometry'])->toBeTrue();
+});
+
+it('keeps several shapes in one cell clustered', function (): void {
+    $result = (new PortalMapClusterService)->cluster([
+        portalMapClusterLocation(1, 52.5, 13.4, 'box'),
+        portalMapClusterLocation(2, 52.5, 13.4, 'polygon'),
+    ], portalMapClusterViewport(), 9);
+
+    expect($result['features'])->toHaveCount(1)
+        ->and($result['features'][0]['kind'])->toBe('cluster')
+        ->and($result['features'][0]['count'])->toBe(2);
 });
 
 it('coarsens impossible client zooms and never exceeds the configured response bound', function (): void {

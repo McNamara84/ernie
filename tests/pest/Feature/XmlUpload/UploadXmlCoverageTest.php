@@ -46,12 +46,52 @@ XML;
 
     $response->assertSessionDataCount(1, 'coverages');
     $response->assertSessionDataPath('coverages.0.id', 'coverage-1');
-    $response->assertSessionDataPath('coverages.0.latMin', '49.282700');
-    $response->assertSessionDataPath('coverages.0.lonMin', '-123.120700');
+    $response->assertSessionDataPath('coverages.0.latMin', '49.2827');
+    $response->assertSessionDataPath('coverages.0.lonMin', '-123.1207');
     $response->assertSessionDataPath('coverages.0.latMax', ''); // Point: max coordinates empty
     $response->assertSessionDataPath('coverages.0.lonMax', ''); // Point: max coordinates empty
     $response->assertSessionDataPath('coverages.0.description', 'Vancouver, British Columbia, Canada');
     $response->assertSessionDataPath('coverages.0.timezone', '');
+});
+
+test('keeps all digits of imported coordinates', function () {
+    $this->actingAs(User::factory()->create());
+
+    $xml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<resource xmlns="http://datacite.org/schema/kernel-4">
+  <identifier identifierType="DOI">10.5072/test</identifier>
+  <creators><creator><creatorName>Test Author</creatorName></creator></creators>
+  <titles><title>Test Dataset</title></titles>
+  <publisher>Test Publisher</publisher>
+  <publicationYear>2024</publicationYear>
+  <resourceType resourceTypeGeneral="Dataset"/>
+  <geoLocations>
+    <geoLocation>
+      <geoLocationPoint>
+        <pointLatitude>52.38123456</pointLatitude>
+        <pointLongitude>13.06612345</pointLongitude>
+      </geoLocationPoint>
+    </geoLocation>
+    <geoLocation>
+      <geoLocationPolygon>
+        <polygonPoint><pointLatitude>52.38123456</pointLatitude><pointLongitude>13.1</pointLongitude></polygonPoint>
+        <polygonPoint><pointLatitude>52.4</pointLatitude><pointLongitude>13.2</pointLongitude></polygonPoint>
+        <polygonPoint><pointLatitude>52.3</pointLatitude><pointLongitude>13.3</pointLongitude></polygonPoint>
+        <polygonPoint><pointLatitude>52.38123456</pointLatitude><pointLongitude>13.1</pointLongitude></polygonPoint>
+      </geoLocationPolygon>
+    </geoLocation>
+  </geoLocations>
+</resource>
+XML;
+
+    $response = $this->postJson('/dashboard/upload-xml', [
+        'file' => UploadedFile::fake()->createWithContent('digits.xml', $xml),
+    ])->assertOk();
+
+    $response->assertSessionDataPath('coverages.0.latMin', '52.38123456');
+    $response->assertSessionDataPath('coverages.0.lonMin', '13.06612345');
+    $response->assertSessionDataPath('coverages.1.polygonPoints.0', ['lat' => 52.38123456, 'lon' => 13.1]);
 });
 
 test('extracts spatial coverage from geoLocationBox', function () {
@@ -93,10 +133,10 @@ XML;
         ->assertOk();
 
     $response->assertSessionDataCount(1, 'coverages');
-    $response->assertSessionDataPath('coverages.0.latMin', '49.195000');
-    $response->assertSessionDataPath('coverages.0.latMax', '49.315000');
-    $response->assertSessionDataPath('coverages.0.lonMin', '-123.270000');
-    $response->assertSessionDataPath('coverages.0.lonMax', '-123.020000');
+    $response->assertSessionDataPath('coverages.0.latMin', '49.195');
+    $response->assertSessionDataPath('coverages.0.latMax', '49.315');
+    $response->assertSessionDataPath('coverages.0.lonMin', '-123.27');
+    $response->assertSessionDataPath('coverages.0.lonMax', '-123.02');
 });
 
 test('extracts temporal coverage from date type coverage', function () {
@@ -269,10 +309,10 @@ XML;
         ->assertOk();
 
     // Should use box coordinates, not point
-    $response->assertSessionDataPath('coverages.0.latMin', '49.195000');
-    $response->assertSessionDataPath('coverages.0.latMax', '49.315000');
-    $response->assertSessionDataPath('coverages.0.lonMin', '-123.270000');
-    $response->assertSessionDataPath('coverages.0.lonMax', '-123.020000');
+    $response->assertSessionDataPath('coverages.0.latMin', '49.195');
+    $response->assertSessionDataPath('coverages.0.latMax', '49.315');
+    $response->assertSessionDataPath('coverages.0.lonMin', '-123.27');
+    $response->assertSessionDataPath('coverages.0.lonMax', '-123.02');
 });
 
 test('extracts polygon from geoLocationPolygon', function () {

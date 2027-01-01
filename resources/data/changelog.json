@@ -8,15 +8,27 @@
                 "description": "The IGSN list has a new Assign community action for a single sample or for up to 1,000 selected samples."
             },
             {
+                "title": "Hide N/A on IGSN landing pages",
+                "description": "Admins and Group Leaders can turn off Show N/A for missing values in a custom IGSN landing page template, on the Metadata fields tab. Landing pages with this template then leave out fields without a value, and cards without any value."
+            },
+            {
                 "title": "Background jobs on the Logs page",
                 "description": "Admins can open the new Background jobs tab under Logs to see which jobs and scheduled tasks are running, how far they are, and which ones finished or failed in the last 30 days. Many jobs can be cancelled there, and failed ones can be retried."
             },
             {
                 "title": "FAIR assessments with F-UJI 4.1.1",
                 "description": "F-UJI 4.1.1 recognizes more controlled vocabularies, for example GCMD, so scores can differ from earlier assessments. If a page could not be loaded during an assessment, ERNIE repeats it."
+            },
+            {
+                "title": "Sort order and publication years in both portals",
+                "description": "Visitors of the DOI Search Portal and the IGSN Search Portal can sort the results by relevance, publication year, title or date added. After a text search, the best matches now come first. The new filter Publication Year shows only Resources from certain years. A copied link opens the same view."
             }
         ],
         "fixes": [
+            {
+                "title": "Action bar in the Data Editor",
+                "description": "The bar with Save Draft and Validate covered fields and buttons, for example Make Author. It now has its own space at the bottom of the window. If you move to a field with the Tab key, the page scrolls until the field is above the bar."
+            },
             {
                 "title": "Citations of journal articles in Related Work",
                 "description": "Landing pages often showed only the DOI of a journal article instead of its citation, because ERNIE stopped waiting for Crossref too early. ERNIE now waits longer. If a service is still too slow, ERNIE tries again in the background and once every night, also for Resources that are already saved."
@@ -126,6 +138,18 @@
                 "description": "The time filter of the Data Portal and the IGSN Portal ignored periods from Spatial and Temporal Coverage. Select Coverage in the filter to find these entries, also for periods before 1900 or in the future."
             },
             {
+                "title": "Main title in the search portals",
+                "description": "If another title, for example a translation, was saved before the main title of a Resource, the result lists of both portals showed that title. They now always show the main title."
+            },
+            {
+                "title": "Links to result pages that no longer exist",
+                "description": "Links to a page of the results in the Data Portal or the IGSN Portal showed No results found if the page number was too high, for example because there are fewer results than before. The portals now open the last page of the results."
+            },
+            {
+                "title": "Search links with damaged characters",
+                "description": "Some links to the Data Portal and the IGSN Portal contain umlauts or other special characters that were not encoded as UTF-8. They caused a server error or could show the results of a different search. The portals now explain that the address cannot be read and let you enter the search again."
+            },
+            {
                 "title": "Title types in DataCite JSON",
                 "description": "Subtitles, alternative titles and translated titles had the type Other in DataCite JSON and JSON-LD, and ERNIE also sent them to DataCite this way. They now keep their type. DOIs that are already registered are corrected the next time their metadata is updated at DataCite."
             },
@@ -166,8 +190,40 @@
                 "description": "The column Created showed the date Created from the metadata for some Resources and the day the Resource was saved in ERNIE for others. It is now called First saved and always shows the day a Resource was first saved in ERNIE. Updated no longer shows a date from the metadata either, so a Resource you just saved is listed first."
             },
             {
+                "title": "Readable Logs page",
+                "description": "On the Logs page, long messages ran over the delete button, and nothing said that the times are in UTC. Messages now wrap or are shortened, and the time zone is shown. An IGSN CSV import creates one summary instead of one entry per sample. The page also loads faster when there are many entries."
+            },
+            {
                 "title": "Date of the last change after accepted keywords",
                 "description": "If you accepted a suggestion for keywords in Assistance, the Resources list kept the old date under Updated and the old order. It now shows the new date and sorts by it."
+            },
+            {
+                "title": "Date of the last change after removed duplicate keywords",
+                "description": "If an admin removed duplicate keywords from Resources on the server, the Resources list kept the old date under Updated and the old order. It now shows the new date and sorts by it."
+            },
+            {
+                "title": "Review status stays until you change it",
+                "description": "Save Draft in the Data Editor always set a Resource in Review back to Draft. It now stays in Review when you save changes, and the button is called Save Changes. To set it to Draft, turn off Resource in review in landing page setup. This now also works for a Resource with a DOI, and Validate keeps the Draft."
+            },
+            {
+                "title": "One format for dates and numbers",
+                "description": "Dates and numbers depended on the page and on the language of the browser, for example 25. Dez. 2026 or 30.06.2027, and 5.669 for five thousand. ERNIE now shows every date as 2026-12-25, every time as 10:54, and every number as 5,669, also on landing pages and in emails. If your browser is set to German, you can still type 30.06.2027 in the Data Editor. Fields with the date picker of the browser, for example the deadline in Tracking, keep the format of the browser."
+            },
+            {
+                "title": "Small wording errors",
+                "description": "The Data Editor Settings now show communities instead of communitys. The dialog for publishing a DOI calls every record a Resource, not only a Dataset. The CSV import of Related Work names DataCite Schema 4.7 instead of 4.6."
+            },
+            {
+                "title": "Results without a marker on the portal map",
+                "description": "The portals often list more results than the map shows, because some have no position or cover the whole globe. The map now names their number, for example 17 of 19 results. A single Resource with a bounding box, polygon, or line now has a normal marker instead of a circle with the number 1."
+            },
+            {
+                "title": "Coordinates without added zeros",
+                "description": "ERNIE added zeros to coordinates, for example -19.70000000 for -19.7. The Data Editor, DataCite XML and Dublin Core in OAI-PMH now show only the digits that were entered. The Data Editor and uploaded files also keep eight decimal places instead of six, so 52.38123456 stays complete."
+            },
+            {
+                "title": "Clear button in the portal filters",
+                "description": "On small screens, the button that closes the filters of the search portals covered the Clear button. A tap on Clear could close the filters instead of removing them. Both buttons now have their own space."
             }
         ]
     },

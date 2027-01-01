@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 
+import { formatDateTime } from '@/lib/format';
 import { awardUriMetadata } from '@/lib/funding-award-uri';
 import { isSafeHttpUrl } from '@/pages/LandingPages/lib/resolveIdentifierUrl';
 import { editor } from '@/routes';
@@ -58,7 +59,7 @@ export function FundingAwardUriCard({ suggestion }: { suggestion: BaseSuggestion
                                 Funder identifiers: {source.funder_ids.join(', ') || 'Verified through funding programme'}. Programmes:{' '}
                                 {source.programmes.join(', ') || 'Not applicable'}.
                             </p>
-                            <p>Retrieved: {source.fetched_at}</p>
+                            <p>Retrieved: {formatDateTime(source.fetched_at)}</p>
                             {isSafeHttpUrl(source.source_url) && (
                                 <a className="text-primary underline" href={source.source_url} target="_blank" rel="noopener noreferrer">
                                     View source metadata

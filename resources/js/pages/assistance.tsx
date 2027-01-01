@@ -22,6 +22,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { AssistanceRequestError, useAssistanceSummary } from '@/hooks/use-assistance-review';
 import AppLayout from '@/layouts/app-layout';
 import { apiErrorBody, apiErrorMessage, apiRequest, isApiStatus } from '@/lib/api-client';
+import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { awardUriInput, isAwardUriReady } from '@/lib/funding-award-uri';
 import { queryKeys } from '@/lib/query-keys';
 import { relationCorrectionInput } from '@/lib/relation-type-correction';
@@ -101,7 +102,7 @@ export function completionFeedback(manifest: AssistantManifest, status: CheckSta
                   : '';
 
     return {
-        message: label.replace('{count}', String(created)).replace('{updated}', String(updated)) + diagnosticSummary,
+        message: label.replace('{count}', formatNumber(created)).replace('{updated}', formatNumber(updated)) + diagnosticSummary,
         hasResults: created > 0 || updated > 0,
     };
 }
@@ -137,7 +138,7 @@ function rorBulkMatchDialogDescription(count: number): string {
     const verb = isSingular ? 'is' : 'are';
     const target = isSingular ? 'this affiliation' : 'these affiliations';
 
-    return `There ${verb} ${count} further ${noun} with the same <creatorName>, <affiliation>, and ROR suggestion you have just confirmed. Would you like to accept the ROR suggestion for ${target} as well?`;
+    return `There ${verb} ${formatNumber(count)} further ${noun} with the same <creatorName>, <affiliation>, and ROR suggestion you have just confirmed. Would you like to accept the ROR suggestion for ${target} as well?`;
 }
 
 function normalizedResourceHeaderValue(value: string | null | undefined): string {
@@ -205,7 +206,7 @@ function SuggestionCard({
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                         {suggestion.source_publisher && <span>Publisher: {suggestion.source_publisher}</span>}
                         <span>Source: {sourceLabel(suggestion.source)}</span>
-                        <span>Discovered: {new Date(suggestion.discovered_at).toLocaleDateString()}</span>
+                        <span>Discovered: {formatDate(suggestion.discovered_at)}</span>
                     </div>
                 </div>
 
@@ -282,7 +283,7 @@ function OrcidSuggestionCard({
                     </div>
 
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                        <span>Discovered: {new Date(suggestion.discovered_at).toLocaleDateString()}</span>
+                        <span>Discovered: {formatDate(suggestion.discovered_at)}</span>
                     </div>
                 </div>
 
@@ -474,7 +475,7 @@ function SpdxRightsSuggestionCard({
                                 SPDX reference
                             </a>
                         )}
-                        <span>Discovered: {new Date(suggestion.discovered_at).toLocaleDateString()}</span>
+                        <span>Discovered: {formatDate(suggestion.discovered_at)}</span>
                     </div>
                 </div>
 
@@ -561,7 +562,7 @@ function RorSuggestionCard({
                     )}
 
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                        <span>Discovered: {new Date(suggestion.discovered_at).toLocaleDateString()}</span>
+                        <span>Discovered: {formatDate(suggestion.discovered_at)}</span>
                     </div>
                 </div>
 
@@ -801,10 +802,10 @@ function SubjectMetadataEnrichmentCard({
                         )}
                         {match?.strategy && <span>Strategy: {match.strategy}</span>}
                         {matchedFields.length > 0 && <span>Matched fields: {matchedFields.join(', ')}</span>}
-                        {typeof match?.candidate_count === 'number' && <span>Candidates: {match.candidate_count}</span>}
+                        {typeof match?.candidate_count === 'number' && <span>Candidates: {formatNumber(match.candidate_count)}</span>}
                         {match?.path_normalization_applied && <span>Path normalization: {match.path_normalization_applied}</span>}
                         {evidence.length > 0 && <span>Confidence evidence: {evidence.join(', ')}</span>}
-                        <span>Discovered: {suggestion.discovered_at ? new Date(suggestion.discovered_at).toLocaleDateString() : '-'}</span>
+                        <span>Discovered: {suggestion.discovered_at ? formatDate(suggestion.discovered_at) : '-'}</span>
                     </div>
                 </div>
 
@@ -974,10 +975,10 @@ function CrossrefFunderRorSuggestionCard({
                         {proposed?.matched_external_id?.matched_in && <span>Evidence: {proposed.matched_external_id.matched_in}</span>}
                         {provenance?.source && <span>Source: {provenance.source}</span>}
                         {provenance?.source_file && <span>File: {provenance.source_file}</span>}
-                        {provenance?.source_retrieved_at && <span>Retrieved: {provenance.source_retrieved_at}</span>}
+                        {provenance?.source_retrieved_at && <span>Retrieved: {formatDateTime(provenance.source_retrieved_at)}</span>}
                         {provenance?.matching_strategy && <span>Strategy: {provenance.matching_strategy}</span>}
                         {evidence.length > 0 && <span>Confidence evidence: {evidence.join(', ')}</span>}
-                        <span>Discovered: {suggestion.discovered_at ? new Date(suggestion.discovered_at).toLocaleDateString() : '-'}</span>
+                        <span>Discovered: {suggestion.discovered_at ? formatDate(suggestion.discovered_at) : '-'}</span>
                     </div>
                 </div>
 
@@ -1048,7 +1049,7 @@ function humanByteSize(bytes: number): string {
         unitIndex++;
     }
 
-    return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)} ${units[unitIndex]}`;
+    return `${formatNumber(value, { maximumFractionDigits: 2 })} ${units[unitIndex]}`;
 }
 
 function formatValueLabel(value: string): string {
@@ -1176,7 +1177,7 @@ function SizeFormatSuggestionCard({
 
                     {proposedBytes !== null && (
                         <p className="text-xs text-muted-foreground">
-                            Exact size: {proposedBytes.toLocaleString('en-US')} bytes
+                            Exact size: {formatNumber(proposedBytes)} bytes
                             {humanSize ? ` (${humanSize})` : ''}
                             {sizeSemantics === 'uncompressed_primary_data' ? ' — uncompressed primary data' : ' — primary data'}
                         </p>
@@ -1222,15 +1223,15 @@ function SizeFormatSuggestionCard({
                             {filename && <span className="break-all">Detected from file: {filename}</span>}
                             {parsedFileCount !== null && (
                                 <span>
-                                    Files counted: {parsedFileCount}
-                                    {totalFileCount !== null ? ` of ${totalFileCount}` : ''}
+                                    Files counted: {formatNumber(parsedFileCount)}
+                                    {totalFileCount !== null ? ` of ${formatNumber(totalFileCount)}` : ''}
                                 </span>
                             )}
                         </div>
                     )}
 
                     <p className="text-xs text-muted-foreground">
-                        Discovered: {suggestion.discovered_at ? new Date(suggestion.discovered_at).toLocaleDateString() : '—'}
+                        Discovered: {suggestion.discovered_at ? formatDate(suggestion.discovered_at) : '—'}
                     </p>
                 </div>
 
@@ -1356,7 +1357,7 @@ function DateTypeSuggestionCard({
                         </div>
                     )}
                     <p className="text-xs text-muted-foreground">
-                        Discovered: {suggestion.discovered_at ? new Date(suggestion.discovered_at).toLocaleDateString() : '—'}
+                        Discovered: {suggestion.discovered_at ? formatDate(suggestion.discovered_at) : '—'}
                     </p>
                 </div>
 
@@ -1508,7 +1509,7 @@ function DescriptionSegmentationSuggestionCard({
                         {metadata?.policy_version && <span>Policy: {metadata.policy_version}</span>}
                         {confidenceEvidence.length > 0 && <span>Evidence: {confidenceEvidence.join(', ')}</span>}
                         {current?.language && <span>Language: {current.language}</span>}
-                        <span>Discovered: {suggestion.discovered_at ? new Date(suggestion.discovered_at).toLocaleDateString() : '-'}</span>
+                        <span>Discovered: {suggestion.discovered_at ? formatDate(suggestion.discovered_at) : '-'}</span>
                     </div>
                 </div>
 
@@ -2113,7 +2114,7 @@ export default function AssistancePage({
                             <div className="min-w-0 flex-1 space-y-1">
                                 <p className="text-sm font-medium">{String(item.suggested_label ?? item.suggested_value ?? 'Suggestion')}</p>
                                 <p className="text-xs text-muted-foreground">
-                                    Discovered: {item.discovered_at ? new Date(item.discovered_at).toLocaleDateString() : '—'}
+                                    Discovered: {item.discovered_at ? formatDate(item.discovered_at) : '—'}
                                 </p>
                             </div>
                             <div hidden className="suggestion-card-actions flex shrink-0 gap-2">
@@ -2271,7 +2272,7 @@ export default function AssistancePage({
                                         <CardTitle className="break-words">{manifest.name}</CardTitle>
                                         <CardDescription>
                                             {sectionData.total > 0
-                                                ? `${sectionData.total} pending suggestion(s). ${manifest.description}`
+                                                ? `${formatNumber(sectionData.total)} pending suggestion(s). ${manifest.description}`
                                                 : manifest.emptyState.description}
                                         </CardDescription>
                                     </div>
@@ -2370,7 +2371,8 @@ export default function AssistancePage({
                                     {sectionData.last_page > 1 && (
                                         <div className="mt-6 flex items-center justify-between border-t pt-4">
                                             <p className="text-sm text-muted-foreground">
-                                                Showing {sectionData.from ?? 0}–{sectionData.to ?? 0} of {sectionData.total}
+                                                Showing {formatNumber(sectionData.from ?? 0)}–{formatNumber(sectionData.to ?? 0)} of{' '}
+                                                {formatNumber(sectionData.total)}
                                             </p>
                                             <div className="flex gap-1">
                                                 {sectionData.links.map((link, index) => (

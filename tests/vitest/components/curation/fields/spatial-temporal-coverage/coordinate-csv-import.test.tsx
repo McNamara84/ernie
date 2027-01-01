@@ -336,11 +336,10 @@ describe('CoordinateCsvImport Component', () => {
         });
 
         it('rejects a file with more than 10,000 rows', async () => {
-            const maximum = (10_000).toLocaleString();
             await uploadFile(`lat,lon\n${Array.from({ length: 10_001 }, (_, index) => `${index / 1000},13.1`).join('\n')}`);
 
             expect(
-                await screen.findByText(`Too many coordinate pairs. Maximum is ${maximum}, file contains more than ${maximum} rows`),
+                await screen.findByText('Too many coordinate pairs. Maximum is 10,000, file contains more than 10,000 rows'),
             ).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
         });
@@ -481,6 +480,21 @@ describe('CoordinateCsvImport Component', () => {
                 'replace',
             );
             expect(mockOnClose).toHaveBeenCalled();
+        });
+
+        it('keeps all digits of the imported coordinates', async () => {
+            const user = await uploadFile('latitude,longitude\n52.38123456,13.06612345\n-19.7,134.5\n0,0.00000001');
+
+            await user.click(await screen.findByRole('button', { name: /Import 3 Points/ }));
+
+            expect(mockOnImport).toHaveBeenLastCalledWith(
+                [
+                    { lat: 52.38123456, lon: 13.06612345 },
+                    { lat: -19.7, lon: 134.5 },
+                    { lat: 0, lon: 0.00000001 },
+                ],
+                'replace',
+            );
         });
 
         it('calls onImport with append mode when selected', async () => {

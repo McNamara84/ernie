@@ -2,7 +2,7 @@
 <dl>
     <dt>Title</dt><dd>{{ $resourceTitle }}</dd>
     @if ($identifier)<dt>DOI/IGSN</dt><dd>{{ $identifier }}</dd>@endif
-    <dt>Available</dt><dd>{{ \Illuminate\Support\Carbon::parse($availableDate)->format('d.m.Y') }}</dd>
+    <dt>Available</dt><dd>{{ \Illuminate\Support\Carbon::parse($availableDate)->format('Y-m-d') }}</dd>
 </dl>
 <p><a href="{{ $editorUrl }}">Open Data Editor</a></p>
 @if ($landingPageUrl)

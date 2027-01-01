@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import { type BreadcrumbItem } from '@/types';
 
@@ -73,15 +74,6 @@ function statusBadgeVariant(status: DumpStatus): 'default' | 'secondary' | 'dest
     if (status === 'failed') return 'destructive';
     if (status === 'expired') return 'outline';
     return 'secondary';
-}
-
-function formatDateTime(value: string | null): string {
-    if (!value) return '-';
-
-    return new Date(value).toLocaleString('en-US', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    });
 }
 
 function formatBytes(value: number | null): string {
@@ -216,7 +208,7 @@ export default function DatabasePage({ targets: initialTargets }: DatabasePagePr
                                                         <p>{latestExport.filename ?? '-'}</p>
                                                         <p className="text-muted-foreground">
                                                             {formatBytes(latestExport.sizeBytes)} - requested{' '}
-                                                            {formatDateTime(latestExport.requestedAt)}
+                                                            {latestExport.requestedAt ? formatDateTime(latestExport.requestedAt) : '-'}
                                                         </p>
                                                         {latestExport.expiresAt && (
                                                             <p className="text-xs text-muted-foreground">

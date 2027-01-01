@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 import { downloadCsv } from './csv-file';
@@ -151,7 +152,7 @@ export function CsvImportPanel({
                     <AlertDescription>
                         <div className="space-y-2">
                             <p className="font-semibold">
-                                Found {errors.length} validation error{errors.length > 1 ? 's' : ''}:
+                                Found {formatNumber(errors.length)} validation error{errors.length > 1 ? 's' : ''}:
                             </p>
                             <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
                                 {errors.slice(0, MAX_LISTED_ERRORS).map((error, index) => (
@@ -219,7 +220,7 @@ export function CsvImportActions({ count, noun, disabled, onImport, onClose }: C
                 Cancel
             </Button>
             <Button type="button" onClick={onImport} disabled={disabled}>
-                {count > 0 ? `Import ${count.toLocaleString()} ${noun}${count > 1 ? 's' : ''}` : 'Import'}
+                {count > 0 ? `Import ${formatNumber(count)} ${noun}${count > 1 ? 's' : ''}` : 'Import'}
             </Button>
         </div>
     );

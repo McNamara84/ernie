@@ -104,6 +104,45 @@ describe('usePortalFilters', () => {
         expect(routerMock.get).toHaveBeenLastCalledWith('/igsn-search', { per_page: 50 }, expect.any(Object));
     });
 
+    it('opens the first page of the current search in the chosen order', () => {
+        const filters = { ...defaultFilters, query: 'granite', sort: 'title-asc' as const };
+        const { result } = renderHook(() => usePortalFilters({ filters, currentPage: 3, perPage: 50 }));
+        // An order alone does not limit the results.
+        expect(renderHook(() => usePortalFilters({ filters: { ...filters, query: null }, currentPage: 1 })).result.current.hasActiveFilters).toBe(
+            false,
+        );
+
+        act(() => result.current.setSort('year-desc'));
+        expect(routerMock.get).toHaveBeenLastCalledWith(
+            '/doi-search?q=granite&sort=year-desc&per_page=50',
+            {},
+            expect.objectContaining({ preserveState: true, preserveScroll: false }),
+        );
+
+        act(() => result.current.setSearch('basalt'));
+        expect(routerMock.get.mock.lastCall![0]).toBe('/doi-search?q=basalt&sort=title-asc&per_page=50');
+    });
+
+    it('keeps the chosen order when clearing the filters', () => {
+        const filters = { ...defaultFilters, query: 'granite', publicationYears: { from: 2020, to: null }, sort: 'year-desc' as const };
+        const { result } = renderHook(() => usePortalFilters({ filters, currentPage: 2, basePath: '/igsn-search', perPage: 50 }));
+
+        act(() => result.current.clearFilters());
+        expect(routerMock.get).toHaveBeenLastCalledWith('/igsn-search?sort=year-desc', { per_page: 50 }, expect.any(Object));
+    });
+
+    it('applies and removes publication years on the first page', () => {
+        const active = { ...defaultFilters, publicationYears: { from: 2019, to: 2021 } };
+        const { result } = renderHook(() => usePortalFilters({ filters: active, currentPage: 3 }));
+        expect(result.current.hasActiveFilters).toBe(true);
+
+        act(() => result.current.setPublicationYears({ from: null, to: 2015 }));
+        expect(routerMock.get.mock.lastCall![0]).toBe('/doi-search?publication_year_to=2015');
+
+        act(() => result.current.setPublicationYears(null));
+        expect(routerMock.get.mock.lastCall![0]).toBe('/doi-search');
+    });
+
     it('carries the effective cookie size into the URL when removing a topic', () => {
         const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 2, perPage: 50 }));
         window.history.replaceState({}, '', '/doi-search?q=core&topic=scientific-drilling&page=2');

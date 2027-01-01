@@ -2,7 +2,6 @@ import '@testing-library/jest-dom/vitest';
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { format } from 'date-fns';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DatePicker } from '@/components/ui/date-picker';
@@ -23,13 +22,12 @@ describe('DatePicker', () => {
 
         it('renders formatted date when value is provided', () => {
             render(<DatePicker value={testDate} />);
-            const formatted = format(testDate, 'PPP');
-            expect(screen.getByText(formatted)).toBeInTheDocument();
+            expect(screen.getByText('2026-01-15')).toBeInTheDocument();
         });
 
         it('renders with custom date format', () => {
-            render(<DatePicker value={testDate} dateFormat="yyyy-MM-dd" />);
-            expect(screen.getByText('2026-01-15')).toBeInTheDocument();
+            render(<DatePicker value={testDate} dateFormat="yyyy-MM" />);
+            expect(screen.getByText('2026-01')).toBeInTheDocument();
         });
 
         it('renders trigger button with combobox role', () => {

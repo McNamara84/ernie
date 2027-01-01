@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\PortalScope;
 use App\Services\BotProtection\PortalMapCacheService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -125,6 +126,32 @@ it('shares extent scans across technical viewports with the same semantic filter
         ->and($service->extentKeyForFilters($firstFilters))->toBe($service->extentKeyForFilters($secondFilters));
 });
 
+it('caches the position counts per semantic filters and separately from the extent', function (): void {
+    $service = app(PortalMapCacheService::class);
+    $filters = ['portal_scope' => 'doi', 'query' => 'gravity', 'bounds' => null, 'page' => 1];
+    $calls = 0;
+    $resolver = function () use (&$calls): array {
+        $calls++;
+
+        return ['total' => 19, 'withoutPosition' => 17];
+    };
+
+    $service->rememberExtent($filters, static fn (): array => [2, null]);
+    $first = $service->rememberPositionCounts($filters, $resolver);
+    $otherPage = $service->rememberPositionCounts([...$filters, 'page' => 4], $resolver);
+
+    expect($first)->toBe(['total' => 19, 'withoutPosition' => 17])
+        ->and($otherPage)->toBe($first)
+        ->and($calls)->toBe(1);
+
+    $service->rememberPositionCounts([...$filters, 'query' => 'seismic'], $resolver);
+    expect($calls)->toBe(2);
+
+    $service->flushExtent(PortalScope::DOI);
+    $service->rememberPositionCounts($filters, $resolver);
+    expect($calls)->toBe(3);
+});
+
 it('separates extent cache entries when a semantic filter changes', function (): void {
     $service = app(PortalMapCacheService::class);
     $unfiltered = ['query' => null, 'type' => [], 'bounds' => null, 'page' => 1];
@@ -172,5 +199,7 @@ it('bypasses the map cache when bot protection is disabled', function (): void {
     $request = Request::create('/doi-search/map', 'GET', ['zoom' => 2]);
 
     expect($service->remember($request, $resolver))->toBe(['calls' => 1])
-        ->and($service->remember($request, $resolver))->toBe(['calls' => 2]);
+        ->and($service->remember($request, $resolver))->toBe(['calls' => 2])
+        ->and($service->rememberPositionCounts(['query' => null], $resolver))->toBe(['calls' => 3])
+        ->and($service->rememberPositionCounts(['query' => null], $resolver))->toBe(['calls' => 4]);
 });

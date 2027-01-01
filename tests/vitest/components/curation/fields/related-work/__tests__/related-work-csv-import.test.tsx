@@ -218,6 +218,11 @@ describe('RelatedWorkCsvImport', () => {
                 ['identifier,relation_type', `10.1234/${'a'.repeat(2183)},Cites`],
                 'Row 2, identifier: Identifiers can contain up to 2,183 characters.',
             ],
+            [
+                'an unknown relation type',
+                ['identifier,relation_type', '10.1234/a,Nope'],
+                'Row 2, relation_type: Invalid relation type. Must be one of DataCite Schema 4.7 types',
+            ],
         ])('reports a file with %s', async (_case, lines, message) => {
             expect(await uploadLines(lines)).toEqual([message]);
             expect(getImportButton()).toBeDisabled();

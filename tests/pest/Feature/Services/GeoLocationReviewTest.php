@@ -8,6 +8,8 @@ use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\User;
+use App\Services\DataCiteJsonExporter;
+use App\Services\DataCiteXmlExporter;
 use App\Services\Editor\EditorDataTransformer;
 use App\Services\GeoLocations\GeoLocationIdentityService;
 use App\Services\GeoLocations\GeoLocationWriterService;
@@ -51,6 +53,20 @@ it('reports validated-save merges and reuses the retained IDs on subsequent save
     expect($this->resource->geoLocations()->pluck('id')->all())->toBe([(int) $id]);
 });
 
+it('exports coordinates with exactly the digits that were saved in the editor', function () {
+    $this->actingAs($this->user)->postJson('/editor/resources', [...$this->payload,
+        'spatialTemporalCoverages' => [['id' => 'new', ...$this->coverage, 'latMin' => '-19.7', 'lonMin' => '52.38123456']],
+    ])->assertOk();
+    $resource = $this->resource->fresh();
+
+    expect(app(DataCiteXmlExporter::class)->export($resource))
+        ->toContain('<pointLongitude>52.38123456</pointLongitude>', '<pointLatitude>-19.7</pointLatitude>')
+        ->and(json_encode(app(DataCiteJsonExporter::class)->export($resource)))
+        ->toContain('"pointLongitude":52.38123456', '"pointLatitude":-19.7')
+        ->and(app(EditorDataTransformer::class)->transformCoverages($resource->load('geoLocations'))[0])
+        ->toMatchArray(['latMin' => '-19.7', 'lonMin' => '52.38123456']);
+});
+
 it('preserves historical duplicate IDs and hidden metadata through validated saves', function (bool $includeCoverages) {
     $old = GeoLocation::factory()->count(3)->create([
         'resource_id' => $this->resource->id, 'geo_type' => 'point',
@@ -80,7 +96,7 @@ it('preserves copied hidden metadata through validated request normalization', f
     $location = $this->resource->geoLocations()->sole();
     expect($response->json('geoLocationChanges.idMap.edited-copy'))->toBe((string) $location->id)
         ->and($location->country)->toBe('stored country')->and($location->elevation)->toBe('42.00')
-        ->and($location->point_longitude)->toBe('14.00000000');
+        ->and($location->point_longitude)->toBe('14');
 });
 
 it('rejects incomplete vertices without silently changing stored geometry', function (string $endpoint) {

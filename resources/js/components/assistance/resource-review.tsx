@@ -14,6 +14,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AssistanceRequestError, assistanceReviewQueryOptions } from '@/hooks/use-assistance-review';
 import { apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 import { awardUriInput, isAwardUriReady } from '@/lib/funding-award-uri';
 import { isRelationCorrectionReady, relationCorrectionInput } from '@/lib/relation-type-correction';
 import { isSubjectHierarchyReady } from '@/lib/subject-hierarchy';
@@ -95,12 +96,12 @@ async function retryDataCiteSyncFailures(failures: DataCiteSyncFailure[]): Promi
     const failed = outcomes.filter((outcome) => !outcome.success);
 
     if (failed.length === 0) {
-        toast.success(`${outcomes.length} DataCite synchronizations completed.`);
+        toast.success(`${formatNumber(outcomes.length)} DataCite synchronizations completed.`);
 
         return;
     }
 
-    toast.error(`${failed.length} of ${outcomes.length} DataCite synchronizations failed.`, {
+    toast.error(`${formatNumber(failed.length)} of ${formatNumber(outcomes.length)} DataCite synchronizations failed.`, {
         description: failed.map((outcome) => `${dataCiteSyncFailureLabel(outcome.failure)}: ${outcome.message}`).join('\n'),
         action: dataCiteSyncRetryAction(failed.map((outcome) => outcome.failure)),
     });
@@ -235,10 +236,10 @@ function indirectMatchDescription(match: NonNullable<SuggestionReviewMetadata['f
 
     const resourceLabel = match.matched_resource_count === 1 ? 'resource' : 'resources';
     if (match.matched_community_name) {
-        return `Affects ${match.matched_resource_count} ${resourceLabel} in ${match.matched_community_name}`;
+        return `Affects ${formatNumber(match.matched_resource_count)} ${resourceLabel} in ${match.matched_community_name}`;
     }
 
-    return `Affects ${match.matched_resource_count} matching ${resourceLabel}`;
+    return `Affects ${formatNumber(match.matched_resource_count)} matching ${resourceLabel}`;
 }
 
 function suggestionGroups(items: BaseSuggestionItem[]): Array<{ key: string; exclusive: boolean; items: BaseSuggestionItem[] }> {
@@ -602,7 +603,7 @@ export function ResourceReview({
                     </div>
                     <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
                         <Badge variant="secondary" className="text-xs">
-                            {group.suggestion_count} suggestion(s)
+                            {formatNumber(group.suggestion_count)} suggestion(s)
                         </Badge>
                         <Button
                             variant="ghost"
@@ -705,7 +706,7 @@ export function ResourceReview({
         return (
             <div className="mt-6 flex items-center justify-between border-t pt-4">
                 <p className="text-sm text-muted-foreground">
-                    Showing {data.from ?? 0}–{data.to ?? 0} of {data.total} resources
+                    Showing {formatNumber(data.from ?? 0)}–{formatNumber(data.to ?? 0)} of {formatNumber(data.total)} resources
                 </p>
                 <div className="flex gap-1">
                     {data.links.map((link, index) => (
@@ -777,7 +778,7 @@ export function ResourceReview({
         const query = assistantQueryById.get(manifest.id);
         const hasLoadedRemoteData = !usesRemoteData || query?.data !== undefined;
         const resourceLabel = hasLoadedRemoteData
-            ? `${data.total} ${data.total === 1 ? 'resource' : 'resources'} with suggestions`
+            ? `${formatNumber(data.total)} ${data.total === 1 ? 'resource' : 'resources'} with suggestions`
             : 'Suggestions load when opened';
 
         return (

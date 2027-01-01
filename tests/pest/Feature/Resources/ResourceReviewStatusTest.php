@@ -9,6 +9,7 @@ use App\Models\LandingPage;
 use App\Models\Resource;
 use App\Models\ResourceCurationEvent;
 use App\Models\ResourceListingProjection;
+use App\Models\ResourceType;
 use App\Models\User;
 use App\Services\Curation\CurationService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
@@ -36,7 +37,7 @@ it('sets and clears review without a DOI, contact or dispatch and projects only 
         ->assertJsonPath('landing_page.review_status', ['manual' => false, 'public_status' => 'curation', 'disabled_reason' => null]);
 
     foreach ([true, true, false] as $enabled) {
-        $expected = $enabled ? 'review' : 'curation';
+        $expected = $enabled ? 'review' : 'draft';
         $this->putJson($this->url, [...$this->payload, 'enabled' => $enabled])->assertOk()
             ->assertJsonPath('review_status.manual', $enabled)->assertJsonPath('review_status.public_status', $expected);
         app(ResourceListingProjectionRefreshService::class)->flushPending();
@@ -81,19 +82,70 @@ it('preserves explicit draft and only applies manual review while metadata is co
     expect($this->resource->fresh()->workflow_status_override)->toBe(ResourceWorkflowStatus::DRAFT);
 });
 
-it('permits clearing a manual choice after the eligibility or automatic status changes', function (bool $hasDoi): void {
+it('sets draft when review is switched off after the eligibility or automatic status changed', function (bool $hasDoi): void {
     $this->putJson($this->url, $this->payload)->assertOk();
     $this->resource->update($hasDoi ? ['doi' => '10.5880/manual-review'] : ['access_level' => null]);
     $this->putJson($this->url, [...$this->payload, 'enabled' => false])->assertOk()
-        ->assertJsonPath('review_status.manual', false)->assertJsonPath('review_status.public_status', $hasDoi ? 'review' : 'draft');
+        ->assertJsonPath('review_status.manual', false)->assertJsonPath('review_status.public_status', 'draft');
+    expect($this->page->fresh()->manual_draft)->toBeTrue();
 })->with([true, false]);
 
-it('keeps an existing review read-only', function (array $attributes): void {
+it('switches a review without a manual choice to draft and back', function (array $attributes): void {
     $this->resource->update($attributes);
-    $this->putJson($this->url, $this->payload)->assertUnprocessable();
+    $this->getJson(route('landing-page.get', $this->resource))
+        ->assertJsonPath('landing_page.review_status', ['manual' => false, 'public_status' => 'review', 'disabled_reason' => null]);
+    $this->putJson($this->url, $this->payload)->assertOk()->assertJsonPath('review_status.public_status', 'review');
+
+    foreach ([false, false, true] as $enabled) {
+        $expected = $enabled ? 'review' : 'draft';
+        $this->putJson($this->url, [...$this->payload, 'enabled' => $enabled])->assertOk()
+            ->assertJsonPath('review_status', ['manual' => $enabled, 'public_status' => $expected, 'disabled_reason' => null]);
+        app(ResourceListingProjectionRefreshService::class)->flushPending();
+        expect(ResourceListingProjection::findOrFail($this->resource->id)->workflow_status)->toBe($expected)
+            ->and($this->page->fresh()->manual_draft)->toBe(! $enabled)
+            ->and($this->page->fresh()->manual_review)->toBe($enabled);
+    }
+})->with([
+    'DOI and saved preview' => [['doi' => '10.5880/manual-review']],
+    'legacy review flag' => [['force_review_status' => true]],
+    'legacy review override' => [['workflow_status_override' => ResourceWorkflowStatus::REVIEW]],
+]);
+
+it('does not turn curation into draft when review was never on', function (): void {
     $this->putJson($this->url, [...$this->payload, 'enabled' => false])->assertOk()
-        ->assertJsonPath('review_status.manual', false)->assertJsonPath('review_status.public_status', 'review');
-})->with([[['doi' => '10.5880/manual-review']], [['force_review_status' => true]], [['workflow_status_override' => ResourceWorkflowStatus::REVIEW]]]);
+        ->assertJsonPath('review_status.public_status', 'curation');
+    expect($this->page->fresh()->manual_draft)->toBeFalse();
+});
+
+it('requires complete metadata to leave a draft set with the switch', function (): void {
+    $this->page->forceFill(['manual_draft' => true])->save();
+    $this->resource->update(['access_level' => null, 'doi' => '10.5880/manual-review']);
+    $this->putJson($this->url, $this->payload)->assertUnprocessable()->assertJsonValidationErrors('enabled');
+    $this->resource->update(['access_level' => AccessLevel::OPEN]);
+    $this->getJson(route('landing-page.get', $this->resource))->assertJsonPath('landing_page.review_status.public_status', 'draft');
+    $this->putJson($this->url, $this->payload)->assertOk()->assertJsonPath('review_status.public_status', 'review');
+});
+
+it('shows a published resource as published after a draft set with the switch', function (): void {
+    $this->page->forceFill(['manual_draft' => true])->save();
+    $this->resource->update(['doi' => '10.5880/manual-review']);
+    expect($this->resource->fresh()->publicStatus())->toBe('draft');
+    $this->page->publish();
+    expect($this->resource->fresh()->publicStatus())->toBe('published');
+});
+
+it('keeps the switch of a sample tied to its workflow rules', function (): void {
+    $sample = Resource::factory()->create([
+        'doi' => '10.60510/sample-review', 'force_review_status' => true,
+        'resource_type_id' => ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object'])->id,
+    ]);
+    $page = LandingPage::factory()->for($sample)->draft()->create();
+    $url = route('landing-page.review-status', $sample);
+    $this->putJson($url, ['landing_page_id' => $page->id, 'enabled' => true])->assertUnprocessable()->assertJsonValidationErrors('enabled');
+    $this->putJson($url, ['landing_page_id' => $page->id, 'enabled' => false])->assertOk()
+        ->assertJsonPath('review_status.public_status', 'review');
+    expect($page->fresh()->manual_draft)->toBeFalse();
+});
 
 it('rejects a stale or unavailable preview on the server', function (string $change): void {
     match ($change) {

@@ -66,11 +66,29 @@ describe('IgsnRegistrationRunModal', () => {
 
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={baseRun} />);
 
-        expect(await screen.findByText('275 / 1000')).toBeInTheDocument();
+        expect(await screen.findByText('275 / 1,000')).toBeInTheDocument();
         expect(screen.getByText('DataCite Test')).toBeInTheDocument();
         expect(screen.getByText('Registering at DataCite')).toBeInTheDocument();
         expect(screen.getByText('725')).toBeInTheDocument();
         expect(mockApi.get).toHaveBeenCalledWith(`/igsns/batch-register/${baseRun.id}`);
+    });
+
+    it('groups the numbers of a completed registration', async () => {
+        const run = {
+            ...baseRun,
+            status: 'completed' as const,
+            total: 3600,
+            processed: 3600,
+            registered: 1200,
+            updated: 1100,
+            already_registered: 1300,
+            failed: 0,
+        };
+        mockApi.get.mockResolvedValueOnce({ run });
+
+        render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={run} />);
+
+        expect(await screen.findByText('1,200 registered and 1,100 updated successfully. 1,300 already registered.')).toBeInTheDocument();
     });
 
     it('counts registered selections separately and closes an all-skipped simulation without confirming a preview', async () => {
@@ -318,7 +336,7 @@ describe('IgsnRegistrationRunModal', () => {
 
         expect(screen.getByText('10.60510/PERSISTENT-ISSUE')).toBeInTheDocument();
         expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
-        expect(screen.getByText('276 / 1000')).toBeInTheDocument();
+        expect(screen.getByText('276 / 1,000')).toBeInTheDocument();
     });
 
     it('requests cancellation without closing the dialog', async () => {

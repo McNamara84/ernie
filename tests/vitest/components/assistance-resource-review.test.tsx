@@ -334,6 +334,18 @@ describe('resource-oriented assistance review', () => {
         expect(screen.getAllByRole('link', { name: '10.1234/test' }).length).toBeGreaterThan(0);
     });
 
+    it.each([
+        ['GIPP', 'Affects 1,200 resources in GIPP'],
+        [null, 'Affects 1,200 matching resources'],
+    ])('groups the number of indirectly affected resources (community: %s)', (community, text) => {
+        const item = suggestion(1, 'Shared person suggestion');
+        item.review!.filter_match = { kind: 'indirect', matched_resource_count: 1200, matched_doi: null, matched_community_name: community };
+
+        renderReview([item]);
+
+        expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+    });
+
     it('does not misclassify a legacy suggestion with an assistant-specific suggestions field', () => {
         const item: BaseSuggestionItem = {
             ...suggestion(1, 'Legacy candidate'),

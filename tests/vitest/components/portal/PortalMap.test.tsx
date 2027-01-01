@@ -764,6 +764,11 @@ describe('PortalMap', () => {
         act(() => mapEvents.get('moveend')?.());
         expect(usePortalMapClusterMembersMock).toHaveBeenLastCalledWith(synchronized, expect.anything(), cluster.id, 2, '/doi-search');
 
+        // Another order of the list changes nothing on the map.
+        rerender(<PortalMap filters={{ ...synchronized, sort: 'title-asc' }} maxZoom={18} basemap={basemap} hideHeader />);
+        expect(screen.getByTestId('cluster-members-panel')).toHaveTextContent(cluster.id);
+        rerender(<PortalMap filters={synchronized} maxZoom={18} basemap={basemap} hideHeader />);
+
         fireEvent.click(screen.getByRole('button', { name: 'close' }));
         expect(screen.queryByTestId('cluster-members-panel')).not.toBeInTheDocument();
         expect(usePortalMapClusterMembersMock).toHaveBeenLastCalledWith(synchronized, null, null, 1, '/doi-search');
@@ -776,6 +781,30 @@ describe('PortalMap', () => {
         fireEvent.click(screen.getByTestId('cluster-layer'));
         rerender(<PortalMap filters={{ ...synchronized, query: 'ocean' }} maxZoom={18} basemap={basemap} hideHeader />);
         expect(screen.queryByTestId('cluster-members-panel')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        [17, 19, '17 of 19 results have no position or cover the whole globe'],
+        [1, 19, '1 of 19 results has no position or covers the whole globe'],
+        [1, 1, '1 of 1 result has no position or covers the whole globe'],
+        [1_234, 35_638, '1,234 of 35,638 results have no position or cover the whole globe'],
+    ])('names %d of %d results without a position on the map', (resourcesWithoutPosition, totalResources, text) => {
+        mapQueryState.result.data = response({ meta: { ...response().meta, totalResources, resourcesWithoutPosition } });
+
+        render(<PortalMap filters={filters} maxZoom={18} basemap={basemap} hideHeader />);
+
+        expect(screen.getByTestId('portal-map-without-position')).toHaveTextContent(text);
+    });
+
+    it.each([
+        ['every result has a position', { totalResources: 19, resourcesWithoutPosition: 0 }],
+        ['a cached response has no counts yet', {}],
+    ])('shows no note when %s', (_, counts) => {
+        mapQueryState.result.data = response({ meta: { ...response().meta, ...counts } });
+
+        render(<PortalMap filters={filters} maxZoom={18} basemap={basemap} hideHeader />);
+
+        expect(screen.queryByTestId('portal-map-without-position')).not.toBeInTheDocument();
     });
 
     it('reports the total location count returned with an extent request', () => {

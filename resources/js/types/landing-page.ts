@@ -147,6 +147,9 @@ export interface LandingPageTemplateConfig {
     card_titles?: CardTitles | null;
     igsn_field_layout?: IgsnFieldLayout | null;
 
+    /** IGSN only: show N/A for metadata fields without a value (default) or leave them out */
+    show_missing_values?: boolean;
+
     /** Ordered right column sections */
     right_column_order: TemplateSection[];
 

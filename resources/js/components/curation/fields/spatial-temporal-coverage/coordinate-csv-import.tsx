@@ -6,10 +6,12 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatNumber } from '@/lib/format';
 
 import { type CsvRow, EMPTY_CSV_MESSAGE } from '../csv-import/csv-file';
 import { CsvImportActions, CsvImportPanel, CsvImportSuccess } from '../csv-import/csv-import-panel';
 import { type CsvImportError, type CsvImportResult, type CsvParseContext, useCsvImport } from '../csv-import/use-csv-import';
+import { MAX_COORDINATE_DECIMALS } from './coordinate-points';
 import type { PolygonPoint } from './types';
 
 const MAX_POINTS_COUNT = 10_000;
@@ -68,6 +70,10 @@ function validateCoordinate(text: string, field: 'Latitude' | 'Longitude', limit
     return Math.abs(value) > limit ? `${value} is out of range (must be -${limit} to +${limit})` : null;
 }
 
+function roundCoordinate(text: string): number {
+    return Number(parseFloat(text).toFixed(MAX_COORDINATE_DECIMALS));
+}
+
 function withoutConsecutiveDuplicates(points: PolygonPoint[]): PolygonPoint[] {
     return points.filter((point, index) => index === 0 || point.lat !== points[index - 1].lat || point.lon !== points[index - 1].lon);
 }
@@ -104,7 +110,7 @@ function parseCoordinates(file: File, { signal, onProgress }: CsvParseContext): 
                 for (const row of results.data) {
                     rowCount++;
                     if (rowCount > MAX_POINTS_COUNT) {
-                        const maximum = MAX_POINTS_COUNT.toLocaleString();
+                        const maximum = formatNumber(MAX_POINTS_COUNT);
                         fail(`Too many coordinate pairs. Maximum is ${maximum}, file contains more than ${maximum} rows`);
                         return;
                     }
@@ -122,7 +128,7 @@ function parseCoordinates(file: File, { signal, onProgress }: CsvParseContext): 
                     const error = latError ?? validateCoordinate(lon, 'Longitude', 180);
 
                     if (error) errors.push({ row: rowCount + 1, field: latError ? 'latitude' : 'longitude', message: error });
-                    else points.push({ lat: Number(parseFloat(lat).toFixed(6)), lon: Number(parseFloat(lon).toFixed(6)) });
+                    else points.push({ lat: roundCoordinate(lat), lon: roundCoordinate(lon) });
                 }
 
                 onProgress(Math.min(Math.round((results.meta.cursor / file.size) * 100), 99));
@@ -152,7 +158,7 @@ export default function CoordinateCsvImport({ onImport, onClose, existingPointCo
     const appends = importMode === 'append' && existingPointCount > 0;
     const totalPoints = appends ? existingPointCount + points.length : points.length;
     const meetsMinPoints = totalPoints >= minPoints;
-    const existingLabel = `${existingPointCount} point${existingPointCount > 1 ? 's' : ''}`;
+    const existingLabel = `${formatNumber(existingPointCount)} point${existingPointCount > 1 ? 's' : ''}`;
 
     const handleImport = () => {
         onImport(points, importMode);
@@ -192,15 +198,15 @@ export default function CoordinateCsvImport({ onImport, onClose, existingPointCo
             {points.length > 0 && (
                 <CsvImportSuccess
                     message={
-                        `Successfully parsed ${points.length.toLocaleString()} coordinate pair${points.length > 1 ? 's' : ''}` +
-                        (duplicates > 0 ? ` (${duplicates} consecutive duplicate${duplicates > 1 ? 's' : ''} removed)` : '') +
+                        `Successfully parsed ${formatNumber(points.length)} coordinate pair${points.length > 1 ? 's' : ''}` +
+                        (duplicates > 0 ? ` (${formatNumber(duplicates)} consecutive duplicate${duplicates > 1 ? 's' : ''} removed)` : '') +
                         '. Ready to import!'
                     }
                 >
                     {!meetsMinPoints && (
                         <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">
                             ⚠️ A valid {geoType} requires at least {minPoints} points.{' '}
-                            {appends ? `Total after append: ${totalPoints}.` : `Only ${points.length} parsed.`}
+                            {appends ? `Total after append: ${formatNumber(totalPoints)}.` : `Only ${formatNumber(points.length)} parsed.`}
                         </p>
                     )}
                     <div className="mt-2 max-h-48 overflow-y-auto rounded border bg-white p-2 dark:bg-transparent">
@@ -224,9 +230,7 @@ export default function CoordinateCsvImport({ onImport, onClose, existingPointCo
                             </TableBody>
                         </Table>
                         {points.length > PREVIEW_COUNT && (
-                            <p className="mt-1 text-xs text-muted-foreground italic">
-                                ... and {(points.length - PREVIEW_COUNT).toLocaleString()} more
-                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground italic">... and {formatNumber(points.length - PREVIEW_COUNT)} more</p>
                         )}
                     </div>
                 </CsvImportSuccess>

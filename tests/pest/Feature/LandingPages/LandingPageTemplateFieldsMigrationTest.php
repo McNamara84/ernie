@@ -23,3 +23,16 @@ it('adds nullable template overrides without changing existing layouts and rolls
         ->and($template->card_titles)->toBeNull()
         ->and($template->igsn_field_layout)->toBeNull();
 });
+
+it('keeps N/A visible on existing templates and rolls the switch back independently', function (): void {
+    /** @var Migration $migration */
+    $migration = require database_path('migrations/2026_12_31_000001_add_show_missing_values_to_landing_page_templates.php');
+    $template = LandingPageTemplate::factory()->igsn()->create(['card_titles' => ['general' => 'Sample']]);
+    $migration->down();
+    expect(Schema::hasColumn('landing_page_templates', 'show_missing_values'))->toBeFalse()
+        ->and($template->fresh()?->showsMissingValues())->toBeTrue();
+    LandingPageTemplate::ensureSystemTemplatesExist();
+    $migration->up();
+    expect($template->refresh()->show_missing_values)->toBeTrue()
+        ->and($template->card_titles)->toBe(['general' => 'Sample']);
+});

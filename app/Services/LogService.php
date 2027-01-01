@@ -8,6 +8,7 @@ use App\Models\Resource;
 
 /**
  * @phpstan-type LogEntry array{timestamp: string, level: string, message: string, context: string, line_number: int, entry_id: string, activity: ?array<string, mixed>}
+ * @phpstan-type RawEntry array{timestamp: string, level: string, line_number: int, file: string, offset: int, raw: string}
  */
 class LogService
 {
@@ -56,71 +57,98 @@ class LogService
                     fgets($handle);
                 }
                 $current = null;
-                $raw = '';
-                $offset = 0;
                 $number = 0;
-                while (($position = ftell($handle)) !== false && $position < $source['size'] && ($line = fgets($handle, max(1, $source['size'] - $position + 1))) !== false) {
+                // Without a length for fgets(): PHP would reserve the rest of the file for every line.
+                while (($position = ftell($handle)) !== false && $position < $source['size'] && ($line = fgets($handle)) !== false) {
                     if (preg_match(self::PATTERN, rtrim($line, "\r\n"), $match) === 1) {
                         if ($current !== null) {
-                            $this->append($entries, $current, $raw, $source['path'], $offset, $level, $search);
+                            $this->append($entries, $current, $level, $search);
                         }
-                        $offset = $position;
                         $number++;
-                        $current = ['timestamp' => $match[1], 'level' => strtolower($match[2]), 'message' => $match[3], 'context' => '', 'line_number' => $number, 'entry_id' => '', 'activity' => null];
-                        $raw = $line;
+                        $current = ['timestamp' => $match[1], 'level' => strtolower($match[2]), 'line_number' => $number, 'file' => basename($source['path']), 'offset' => $position, 'raw' => $line];
                     } elseif ($current !== null) {
-                        $raw .= $line;
-                        if (trim($line) !== '') {
-                            $current['context'] .= ($current['context'] === '' ? '' : "\n").rtrim($line, "\r\n");
-                        }
+                        $current['raw'] .= $line;
                     }
                 }
                 if ($current !== null) {
-                    $this->append($entries, $current, $raw, $source['path'], $offset, $level, $search);
+                    $this->append($entries, $current, $level, $search);
                 }
             } finally {
                 fclose($handle);
             }
         }
-        usort($entries, static fn (array $a, array $b): int => ($b['timestamp'] <=> $a['timestamp']) ?: ($b['_order'] <=> $a['_order']));
+        usort($entries, static fn (array $a, array $b): int => ($b['timestamp'] <=> $a['timestamp']) ?: ($b['file'] <=> $a['file']) ?: ($b['offset'] <=> $a['offset']));
         $total = count($entries);
         $lastPage = max(1, (int) ceil($total / $perPage));
         $page = max(1, min($page, $lastPage));
-        $data = array_slice($entries, ($page - 1) * $perPage, $perPage);
-        foreach ($data as &$entry) {
-            unset($entry['_order']);
-        }
-        unset($entry);
-        /** @var list<LogEntry> $data */
+        // Only the shown entries are worth hashing and decoding.
+        $data = array_map($this->describe(...), array_slice($entries, ($page - 1) * $perPage, $perPage));
         $this->addLinks($data);
 
         return ['data' => $data, 'current_page' => $page, 'last_page' => $lastPage, 'per_page' => $perPage, 'total' => $total, 'truncated' => $truncated];
     }
 
-    /** @param list<array<string, mixed>> $entries
-     * @param  LogEntry  $entry
+    /**
+     * @param  list<RawEntry>  $entries
+     * @param  RawEntry  $entry
      */
-    private function append(array &$entries, array $entry, string $raw, string $path, int $offset, ?string $level, ?string $search): void
+    private function append(array &$entries, array $entry, ?string $level, ?string $search): void
     {
         if ($level !== null && $level !== '' && $entry['level'] !== strtolower($level)) {
             return;
         }
-        $entry['entry_id'] = base64_encode(json_encode([basename($path), $offset, hash('sha256', $raw)], JSON_THROW_ON_ERROR));
-        $entry['_order'] = basename($path).sprintf('%020d', $offset);
-        if (preg_match('/\s+(\{"activity":.*\})\s*(?:\[\])?$/s', $entry['message'], $match, PREG_OFFSET_CAPTURE) === 1) {
+        if ($search !== null && $search !== '' && ! $this->contains($entry['raw'], mb_strtolower($search))) {
+            return;
+        }
+        $entries[] = $entry;
+    }
+
+    private function contains(string $raw, string $needle): bool
+    {
+        if (str_contains(mb_strtolower($raw), $needle)) {
+            return true;
+        }
+        // Escaped slashes and umlauts of an activity are only found after decoding.
+        $activity = str_contains($raw, '\\') ? $this->splitActivity(strtok($raw, "\r\n") ?: '')[1] : null;
+
+        return $activity !== null
+            && str_contains(mb_strtolower((string) json_encode($activity, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)), $needle);
+    }
+
+    /**
+     * @param  RawEntry  $entry
+     * @return LogEntry
+     */
+    private function describe(array $entry): array
+    {
+        $lines = array_map(static fn (string $line): string => rtrim($line, "\r"), explode("\n", $entry['raw']));
+        preg_match(self::PATTERN, $lines[0], $match);
+        [$message, $activity] = $this->splitActivity($match[3] ?? '');
+
+        return [
+            'timestamp' => $entry['timestamp'],
+            'level' => $entry['level'],
+            'message' => $message,
+            'context' => implode("\n", array_filter(array_slice($lines, 1), static fn (string $line): bool => trim($line) !== '')),
+            'line_number' => $entry['line_number'],
+            'entry_id' => base64_encode(json_encode([$entry['file'], $entry['offset'], hash('sha256', $entry['raw'])], JSON_THROW_ON_ERROR)),
+            'activity' => $activity,
+        ];
+    }
+
+    /** @return array{string, ?array<string, mixed>} The text of a message and its activity. */
+    private function splitActivity(string $message): array
+    {
+        if (preg_match('/\s+(\{"activity":.*\})\s*(?:\[\])?$/s', $message, $match, PREG_OFFSET_CAPTURE) === 1) {
             $context = json_decode($match[1][0], true);
             $activity = is_array($context) ? ($context['activity'] ?? null) : null;
             if (is_array($activity) && ($activity['schema_version'] ?? null) === 1 && is_string($activity['action'] ?? null)
                 && is_array($activity['actor'] ?? null) && is_string($activity['actor']['name'] ?? null)) {
-                $entry['activity'] = $activity;
-                $entry['message'] = rtrim(substr($entry['message'], 0, $match[1][1]));
+                return [rtrim(substr($message, 0, $match[1][1])), $activity];
             }
         }
-        $searchable = $raw.' '.json_encode($entry['activity'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        if ($search !== null && $search !== '' && ! str_contains(mb_strtolower($searchable), mb_strtolower($search))) {
-            return;
-        }
-        $entries[] = $entry;
+
+        return [$message, null];
     }
 
     /** @param list<LogEntry> $entries */

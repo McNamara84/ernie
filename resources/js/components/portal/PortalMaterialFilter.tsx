@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { formatNumber } from '@/lib/format';
 import type { PortalTreeFacet } from '@/types/portal';
 
 interface MaterialNodeProps {
@@ -53,7 +54,7 @@ function MaterialNode({ node, level, selected, expandedAncestors, onToggle }: Ma
                 >
                     {node.label}
                 </Button>
-                <span className="text-xs text-muted-foreground tabular-nums">{node.count.toLocaleString('en-US')}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{formatNumber(node.count)}</span>
             </div>
             {hasChildren && expanded && (
                 <ul>

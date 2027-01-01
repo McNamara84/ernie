@@ -14,6 +14,7 @@ use App\Models\ResourceCreator;
 use App\Services\Creators\ResourceCreatorNameResolverService;
 use App\Services\LandingPageDownloadAvailabilityService;
 use App\Services\TemporalCoverageValueService;
+use App\Support\GeoLocations\CoordinateFormatter;
 use App\Support\IdentifierUrl;
 use App\Support\SubjectBreadcrumbPath;
 use App\Support\UriHelper;
@@ -706,8 +707,8 @@ class Iso19115XmlExporter
         $positionText = null;
         if ($geoLocation->hasPoint()) {
             $geometryName = 'gml:Point';
-            $positionText = $this->formatDecimal((float) $geoLocation->point_longitude)
-                .' '.$this->formatDecimal((float) $geoLocation->point_latitude);
+            $positionText = CoordinateFormatter::format((float) $geoLocation->point_longitude)
+                .' '.CoordinateFormatter::format((float) $geoLocation->point_latitude);
         } elseif ($geoLocation->hasPolygon()) {
             $points = $this->usablePoints($geoLocation);
             if (count($points) >= 3) {
@@ -718,8 +719,8 @@ class Iso19115XmlExporter
                 $positionText = implode(
                     ' ',
                     array_map(
-                        fn (array $point): string => $this->formatDecimal($point['longitude'])
-                            .' '.$this->formatDecimal($point['latitude']),
+                        fn (array $point): string => CoordinateFormatter::format($point['longitude'])
+                            .' '.CoordinateFormatter::format($point['latitude']),
                         $points,
                     ),
                 );
@@ -1408,7 +1409,7 @@ class Iso19115XmlExporter
     {
         $property = $this->append($parent, self::GEX_NAMESPACE, $propertyName);
         $decimal = $this->append($property, self::GCO_NAMESPACE, 'gco:Decimal');
-        $decimal->appendChild($this->dom->createTextNode($this->formatDecimal($value)));
+        $decimal->appendChild($this->dom->createTextNode(CoordinateFormatter::format($value)));
     }
 
     private function boolean(DOMElement $parent, string $propertyName, bool $value): void
@@ -1598,13 +1599,6 @@ class Iso19115XmlExporter
         }
 
         return url($landingPage->getPublicPath().'/metadata/iso-19115-3.xml');
-    }
-
-    private function formatDecimal(float $value): string
-    {
-        $formatted = rtrim(rtrim(number_format($value, 8, '.', ''), '0'), '.');
-
-        return $formatted === '-0' ? '0' : $formatted;
     }
 
     private function prefixForNamespace(string $namespace): string

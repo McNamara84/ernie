@@ -1,6 +1,6 @@
 import { buildDateTime } from '@/lib/date-utils';
 
-/** Calendar dates in the editor use ISO values, even when an input is localized. */
+/** The editor shows and saves ISO dates. German browsers may also type DD.MM.YYYY. */
 export type EditorDateLocale = 'de' | 'iso';
 export type EditorDatePrecision = 'year' | 'month' | 'day';
 
@@ -92,14 +92,6 @@ export function validateEditorDate(
     }
     if (!allowFuture && parsed.earliest > todayLocalIso(today)) return { parsed, error: 'Date cannot be in the future.' };
     return { parsed, error: null };
-}
-
-export function formatEditorDate(value: string | null, locale: EditorDateLocale): string {
-    if (!value) return '';
-    const parsed = parseEditorDate(value, locale);
-    if (locale !== 'de' || parsed?.precision !== 'day') return value;
-    const [year, month, day] = parsed.iso.split('-');
-    return `${day}.${month}.${year}`;
 }
 
 export function editorDateToCalendarDate(value: string | null, locale: EditorDateLocale): Date | undefined {

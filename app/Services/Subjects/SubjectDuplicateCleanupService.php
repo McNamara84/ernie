@@ -13,6 +13,7 @@ use App\Models\Subject;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\OaiPmh\OaiPmhDatestampService;
 use App\Services\PortalKeywordCacheInvalidationService;
+use App\Services\Resources\ResourceListingProjectionRefreshService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -245,6 +246,7 @@ final class SubjectDuplicateCleanupService
 
             Subject::query()->whereIn('id', $duplicateIds)->delete();
             app(OaiPmhDatestampService::class)->touchResource($resourceId);
+            app(ResourceListingProjectionRefreshService::class)->schedule($resourceId);
         }
 
         return [

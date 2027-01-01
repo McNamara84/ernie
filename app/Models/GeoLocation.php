@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\GeoLocations\CoordinateFormatter;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -72,6 +73,47 @@ class GeoLocation extends Model
         'in_polygon_point_longitude' => 'decimal:8',
         'in_polygon_point_latitude' => 'decimal:8',
     ];
+
+    // The decimal casts above only detect changes. Reading returns coordinates without their added zeros.
+    public function getPointLongitudeAttribute(mixed $value): ?string
+    {
+        return $this->formatNullableCoordinate($value);
+    }
+
+    public function getPointLatitudeAttribute(mixed $value): ?string
+    {
+        return $this->formatNullableCoordinate($value);
+    }
+
+    public function getWestBoundLongitudeAttribute(mixed $value): ?string
+    {
+        return $this->formatNullableCoordinate($value);
+    }
+
+    public function getEastBoundLongitudeAttribute(mixed $value): ?string
+    {
+        return $this->formatNullableCoordinate($value);
+    }
+
+    public function getSouthBoundLatitudeAttribute(mixed $value): ?string
+    {
+        return $this->formatNullableCoordinate($value);
+    }
+
+    public function getNorthBoundLatitudeAttribute(mixed $value): ?string
+    {
+        return $this->formatNullableCoordinate($value);
+    }
+
+    public function getInPolygonPointLongitudeAttribute(mixed $value): ?string
+    {
+        return $this->formatNullableCoordinate($value);
+    }
+
+    public function getInPolygonPointLatitudeAttribute(mixed $value): ?string
+    {
+        return $this->formatNullableCoordinate($value);
+    }
 
     public function setPointLongitudeAttribute(mixed $value): void
     {
@@ -221,14 +263,24 @@ class GeoLocation extends Model
             || $this->end_date !== null;
     }
 
-    private function isNear(float $actual, float $expected): bool
+    /** Allowed distance in degrees from the edges of the world for a global bounding box. */
+    public static function globalCoverageTolerance(): float
     {
         $configuredTolerance = config('app.geo.global_coverage_tolerance');
-        $tolerance = is_numeric($configuredTolerance)
+
+        return is_numeric($configuredTolerance)
             ? max(0.0, (float) $configuredTolerance)
             : self::GLOBAL_COVERAGE_TOLERANCE;
+    }
 
-        return abs($actual - $expected) <= $tolerance;
+    private function isNear(float $actual, float $expected): bool
+    {
+        return abs($actual - $expected) <= self::globalCoverageTolerance();
+    }
+
+    private function formatNullableCoordinate(mixed $value): ?string
+    {
+        return $value === null ? null : CoordinateFormatter::format((float) $value);
     }
 
     private function normaliseNullableDecimal(mixed $value): mixed

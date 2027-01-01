@@ -8,6 +8,7 @@ use App\Models\AssistantSuggestion;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Resource;
+use App\Models\ResourceListingProjection;
 use App\Models\Subject;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\PortalKeywordCacheInvalidationService;
@@ -234,6 +235,28 @@ it('writes a CSV report and remains non-mutating unless apply is requested', fun
     } finally {
         File::delete($reportPath);
     }
+});
+
+it('refreshes the updated date of the Resources list only for resources that lost duplicates', function (): void {
+    [$first, $second, $unchanged] = Resource::factory()->count(3)->create()->all();
+    foreach ([$first, $first, $second, $second, $unchanged] as $resource) {
+        issue1199Subject($resource);
+    }
+    $listed = fn (Resource $resource): array => ResourceListingProjection::findOrFail($resource->id)->getAttributes();
+    $before = array_map($listed, [$first, $second, $unchanged]);
+    $this->travel(1)->hour();
+
+    $this->artisan('subjects:deduplicate')->assertExitCode(Command::SUCCESS);
+
+    expect(array_map($listed, [$first, $second, $unchanged]))->toBe($before);
+
+    $this->artisan('subjects:deduplicate', ['--apply' => true])->assertExitCode(Command::SUCCESS);
+
+    foreach ([$first, $second] as $index => $resource) {
+        expect($listed($resource)['updated_sort'])->toBe($resource->fresh()->updated_at->toIso8601String())
+            ->and($listed($resource)['updated_sort'])->toBeGreaterThan($before[$index]['updated_sort']);
+    }
+    expect($listed($unchanged))->toBe($before[2]);
 });
 
 it('invalidates complete IGSN landing-page families after applying changes', function (): void {

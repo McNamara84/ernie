@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
+import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 
 import type { UsageStatus } from './LandingPages/components/UsageSection';
@@ -66,24 +67,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-function formatCompactNumber(value: number): string {
-    return new Intl.NumberFormat('en-US').format(value);
-}
-
-function formatDateTime(value: string): string {
-    return new Date(value).toLocaleString('en-US', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    });
-}
-
-function formatDayLabel(value: string): string {
-    return new Date(`${value}T00:00:00`).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-    });
-}
-
 function maxValue(values: number[]): number {
     return values.length > 0 ? Math.max(...values, 1) : 1;
 }
@@ -93,7 +76,7 @@ function OverviewCard({ title, value, description }: { title: string; value: num
         <Card className="border-border/70 bg-card/80 backdrop-blur">
             <CardHeader className="pb-3">
                 <CardDescription>{title}</CardDescription>
-                <CardTitle className="text-3xl font-semibold text-foreground">{formatCompactNumber(value)}</CardTitle>
+                <CardTitle className="text-3xl font-semibold text-foreground">{formatNumber(value)}</CardTitle>
             </CardHeader>
             <CardContent>
                 <p className="text-sm text-muted-foreground">{description}</p>
@@ -132,12 +115,13 @@ function TrendCard({
                                     <div
                                         className={`w-full rounded-md ${toneClass}`}
                                         style={{ height: `${Math.max((values[index] / peak) * 100, values[index] > 0 ? 10 : 0)}%` }}
-                                        aria-label={`${title} on ${day}: ${values[index]}`}
+                                        aria-label={`${title} on ${day}: ${formatNumber(values[index])}`}
                                     />
                                 </div>
-                                <div className="text-center">
-                                    <p className="text-sm font-medium text-foreground">{formatCompactNumber(values[index])}</p>
-                                    <p className="text-xs text-muted-foreground">{formatDayLabel(day)}</p>
+                                <div className="flex flex-col items-center">
+                                    <p className="text-sm font-medium text-foreground">{formatNumber(values[index])}</p>
+                                    {/* Vertical, because a full date is wider than one of the 14 columns. */}
+                                    <p className="text-xs text-muted-foreground tabular-nums [writing-mode:vertical-rl]">{formatDate(day)}</p>
                                 </div>
                             </div>
                         ))}
@@ -195,7 +179,7 @@ function RankingCard({
                                     <h3 className="text-base font-semibold text-foreground">{item.title}</h3>
                                     <p className="text-sm text-muted-foreground">{item.identifier}</p>
                                 </div>
-                                <p className="text-xl font-semibold text-gfz-primary">{formatCompactNumber(item.total)}</p>
+                                <p className="text-xl font-semibold text-gfz-primary">{formatNumber(item.total)}</p>
                             </div>
                             <div className="mt-4 h-2 rounded-full bg-muted">
                                 <div
@@ -233,7 +217,7 @@ function SearchTermsCard({ items }: { items: SearchTermStat[] }) {
                                     <p className="truncate text-sm font-medium text-foreground">{item.term}</p>
                                     <p className="text-xs text-muted-foreground">Search submissions</p>
                                 </div>
-                                <Badge variant="secondary">{formatCompactNumber(item.total)}</Badge>
+                                <Badge variant="secondary">{formatNumber(item.total)}</Badge>
                             </div>
                             <div className="mt-3 h-2 rounded-full bg-muted">
                                 <div
@@ -259,12 +243,12 @@ function TypeSplitCard({ title, pageViews, downloadClicks }: { title: string; pa
             <CardContent className="grid gap-4 sm:grid-cols-2">
                 <div className="rounded-2xl bg-muted/40 p-4">
                     <p className="text-sm text-muted-foreground">Page views</p>
-                    <p className="mt-2 text-2xl font-semibold text-foreground">{formatCompactNumber(pageViews)}</p>
+                    <p className="mt-2 text-2xl font-semibold text-foreground">{formatNumber(pageViews)}</p>
                 </div>
                 {downloadClicks !== undefined && (
                     <div className="rounded-2xl bg-muted/40 p-4">
                         <p className="text-sm text-muted-foreground">Download clicks</p>
-                        <p className="mt-2 text-2xl font-semibold text-foreground">{formatCompactNumber(downloadClicks)}</p>
+                        <p className="mt-2 text-2xl font-semibold text-foreground">{formatNumber(downloadClicks)}</p>
                     </div>
                 )}
             </CardContent>

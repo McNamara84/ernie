@@ -31,6 +31,33 @@ beforeEach(function () {
     config()->set('app.geo.global_coverage_tolerance', null);
 });
 
+describe('Coordinates without added zeros', function () {
+    $columns = [
+        'point_longitude', 'point_latitude',
+        'west_bound_longitude', 'east_bound_longitude', 'south_bound_latitude', 'north_bound_latitude',
+        'in_polygon_point_longitude', 'in_polygon_point_latitude',
+    ];
+
+    it('returns the saved digits only', function (string $column) {
+        $location = GeoLocation::create(['resource_id' => $this->resource->id, $column => '-19.7']);
+        expect($location->fresh()->getAttribute($column))->toBe('-19.7');
+
+        $location->update([$column => '52.38123456']);
+        expect($location->fresh()->getAttribute($column))->toBe('52.38123456')
+            ->and($location->fresh()->toArray()[$column])->toBe('52.38123456');
+    })->with($columns);
+
+    it('does not count the same coordinate as a change', function (string $column) {
+        $location = GeoLocation::create(['resource_id' => $this->resource->id, $column => '-19.7'])->fresh();
+
+        $location->setAttribute($column, '-19.70000000');
+        expect($location->isDirty())->toBeFalse();
+
+        $location->setAttribute($column, '-19.70000001');
+        expect($location->isDirty($column))->toBeTrue();
+    })->with($columns);
+});
+
 describe('Point locations', function () {
     it('can have a geo location point', function () {
         $geoLocation = GeoLocation::create([
@@ -98,9 +125,9 @@ describe('Box locations', function () {
 
         $freshGeoLocation = GeoLocation::find($geoLocation->id);
 
-        expect((string) $freshGeoLocation->west_bound_longitude)->toBe('37.70400000')
+        expect((string) $freshGeoLocation->west_bound_longitude)->toBe('37.704')
             ->and($freshGeoLocation->east_bound_longitude)->toBeNull()
-            ->and((string) $freshGeoLocation->south_bound_latitude)->toBe('-3.31676000')
+            ->and((string) $freshGeoLocation->south_bound_latitude)->toBe('-3.31676')
             ->and($freshGeoLocation->north_bound_latitude)->toBeNull()
             ->and($freshGeoLocation->point_longitude)->toBeNull()
             ->and($freshGeoLocation->point_latitude)->toBeNull()

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\PortalScope;
+use App\Enums\PortalSort;
 use App\Models\AlternateIdentifier;
 use App\Models\Title;
 use App\Services\Resources\ResourcePartySearchMatchService;
@@ -23,6 +24,7 @@ final class PortalPayloadService
         private readonly ListingCountService $listingCountService,
         private readonly IgsnPortalFacetService $igsnFacetService,
         private readonly ResourcePartySearchMatchService $partySearchMatchService,
+        private readonly PortalSortService $sortService,
     ) {}
 
     /** @return array<string, mixed> */
@@ -31,6 +33,11 @@ final class PortalPayloadService
         $temporalRange = $this->searchService->getTemporalRange($scope);
         $filters = $this->filterService->fromRequest($request, $temporalRange, $scope);
         $paginator = $this->searchService->simpleSearch($filters);
+        if ($paginator->isEmpty() && $filters['page'] > 1) {
+            // The number of results changes over time, so an old page number is valid input. Only then is a count needed.
+            $lastPage = max(1, (int) ceil($this->searchService->count($filters) / $filters['per_page']));
+            $paginator = $this->searchService->simpleSearch([...$filters, 'page' => $lastPage]);
+        }
         $filterFingerprint = $this->listingCountService->fingerprint($filters);
         $igsnFacets = $scope === PortalScope::IGSN
             ? $this->igsnFacetService->getFacets($filters)
@@ -73,6 +80,13 @@ final class PortalPayloadService
                 'filter_fingerprint' => $filterFingerprint,
             ],
             'filters' => $this->filterService->forFrontend($filters, $this->filterService->mapFilterEnabled($request)),
+            'sorting' => [
+                'active' => $this->sortService->active($filters)->value,
+                'options' => array_map(
+                    static fn (PortalSort $sort): string => $sort->value,
+                    $this->sortService->options($filters),
+                ),
+            ],
             'thesaurusFacets' => $scope === PortalScope::DOI
                 ? $this->keywordService->getThesaurusFacets($scope)
                 : [],

@@ -16,10 +16,10 @@ function recorder(version = '9.7.2', failSlice) {
     };
 }
 
-test('complete MySQL inventory retains 36 reset boundaries including the community migration', () => {
+test('complete MySQL inventory retains 38 reset boundaries including the community migration', () => {
     const slices = resolveMysqlSlices();
-    assert.equal(slices.length, 36);
-    assert.equal(new Set(slices.map(({ name }) => name)).size, 36);
+    assert.equal(slices.length, 38);
+    assert.equal(new Set(slices.map(({ name }) => name)).size, 38);
     assert.deepEqual(
         slices.find(({ name }) => name === 'editor-background'),
         resolveMysqlSlices('editor-background')[0],
@@ -64,7 +64,7 @@ test('isolated MySQL groups start from the same migrated schema and seed rows', 
     runMysqlTests({ execute: recording.execute });
     assert.equal(recording.calls.filter((args) => args[0] === 'up').length, 1);
     const tests = recording.calls.filter((args) => args.includes('./vendor/bin/pest'));
-    assert.equal(tests.length, 36);
+    assert.equal(tests.length, 38);
     let previousTest = -1;
     const dump = recording.calls.find((args) => args.includes('mysqldump'));
     const snapshot = dump.find((arg) => arg.startsWith('--result-file=')).slice('--result-file='.length);

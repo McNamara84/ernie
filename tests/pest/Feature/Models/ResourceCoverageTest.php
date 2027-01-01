@@ -42,10 +42,10 @@ describe('Bounding box', function () {
 
         $freshGeo = GeoLocation::find($geoLocation->id);
 
-        expect((string) $freshGeo->west_bound_longitude)->toBe('11.52702900')
-            ->and((string) $freshGeo->east_bound_longitude)->toBe('11.60000000')
-            ->and((string) $freshGeo->south_bound_latitude)->toBe('48.16796100')
-            ->and((string) $freshGeo->north_bound_latitude)->toBe('48.20000000');
+        expect((string) $freshGeo->west_bound_longitude)->toBe('11.527029')
+            ->and((string) $freshGeo->east_bound_longitude)->toBe('11.6')
+            ->and((string) $freshGeo->south_bound_latitude)->toBe('48.167961')
+            ->and((string) $freshGeo->north_bound_latitude)->toBe('48.2');
     });
 });
 
@@ -66,10 +66,10 @@ describe('Complete geo location', function () {
 
         $freshGeo = GeoLocation::find($geoLocation->id);
 
-        expect((string) $freshGeo->point_latitude)->toBe('48.16796100')
-            ->and((string) $freshGeo->point_longitude)->toBe('11.52702900')
-            ->and((string) $freshGeo->west_bound_longitude)->toBe('11.00000000')
-            ->and((string) $freshGeo->east_bound_longitude)->toBe('12.00000000')
+        expect((string) $freshGeo->point_latitude)->toBe('48.167961')
+            ->and((string) $freshGeo->point_longitude)->toBe('11.527029')
+            ->and((string) $freshGeo->west_bound_longitude)->toBe('11')
+            ->and((string) $freshGeo->east_bound_longitude)->toBe('12')
             ->and($freshGeo->place)->toBe('Test coverage area')
             ->and((string) $freshGeo->elevation)->toBe('520.50')
             ->and($freshGeo->elevation_unit)->toBe('m');
@@ -114,8 +114,8 @@ describe('Polygon support', function () {
         $freshGeo = GeoLocation::find($geoLocation->id);
 
         expect($freshGeo->polygon_points)->toBeArray()->toHaveCount(5)
-            ->and((string) $freshGeo->in_polygon_point_longitude)->toBe('11.50000000')
-            ->and((string) $freshGeo->in_polygon_point_latitude)->toBe('48.50000000');
+            ->and((string) $freshGeo->in_polygon_point_longitude)->toBe('11.5')
+            ->and((string) $freshGeo->in_polygon_point_latitude)->toBe('48.5');
     });
 });
 

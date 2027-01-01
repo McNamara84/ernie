@@ -1,3 +1,5 @@
+import { formatNumber } from '@/lib/format';
+
 import { type CsvRow, readCsvRows } from './csv-file';
 import { CsvImportActions, CsvImportPanel, CsvImportPreviewList, CsvImportSuccess } from './csv-import-panel';
 import { type CsvImportError, type CsvImportResult, useCsvImport } from './use-csv-import';
@@ -120,7 +122,7 @@ export function PartyCsvImport<Extra>({ noun, exampleCsv, readExtra, previewDeta
         >
             {canImport && (
                 <CsvImportSuccess
-                    message={`Successfully parsed ${parties.length} ${parties.length > 1 ? plural : noun.toLowerCase()}. Ready to import!`}
+                    message={`Successfully parsed ${formatNumber(parties.length)} ${parties.length > 1 ? plural : noun.toLowerCase()}. Ready to import!`}
                 >
                     <CsvImportPreviewList items={parties.map(describe)} limit={PREVIEW_COUNT} />
                 </CsvImportSuccess>

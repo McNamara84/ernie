@@ -1,11 +1,14 @@
 import userEvent from '@testing-library/user-event';
 import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen, waitFor } from '@tests/vitest/utils/render';
+import { Children, isValidElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SystemMetricsPanel, { type SystemMetricsResponse } from '@/pages/Logs/components/system-metrics-panel';
 
 vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
+
+const xAxis = vi.hoisted(() => ({ tickFormatter: undefined as ((value: string) => string) | undefined }));
 
 vi.mock('recharts', async () => {
     const actual = await vi.importActual<typeof import('recharts')>('recharts');
@@ -17,6 +20,15 @@ vi.mock('recharts', async () => {
                 {children}
             </div>
         ),
+        // jsdom gives charts no size, so read the axis from the chart instead of its output.
+        AreaChart: ({ children }: { children: ReactNode }) => {
+            Children.forEach(children, (child) => {
+                if (isValidElement<{ tickFormatter: (value: string) => string }>(child) && child.type === actual.XAxis) {
+                    xAxis.tickFormatter = child.props.tickFormatter;
+                }
+            });
+            return null;
+        },
     };
 });
 
@@ -74,11 +86,13 @@ describe('SystemMetricsPanel', () => {
 
         render(<SystemMetricsPanel />);
         await screen.findByText('Live');
+        expect(xAxis.tickFormatter?.('2026-09-06T14:05:00')).toBe('14:05');
         await user.click(screen.getByRole('radio', { name: 'Show last 7 days' }));
 
         await waitFor(() => {
             expect(mockApi.get).toHaveBeenLastCalledWith('/logs/system-metrics', expect.objectContaining({ params: { period: 'week' } }));
         });
+        await waitFor(() => expect(xAxis.tickFormatter?.('2026-09-06T14:05:00')).toBe('Sun 14:05'));
     });
 
     it.each([

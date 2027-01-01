@@ -19,7 +19,7 @@ final class ResourceReviewStatusService
         $status = $resource->publicStatus();
         $reason = match (true) {
             $page->manual_review => null,
-            $status === 'review' => 'The resource is already in Review under its existing workflow rules.',
+            $status === 'review' => $resource->isIgsn() ? 'The resource is already in Review under its existing workflow rules.' : null,
             $status === 'draft' && ! $resource->workflowMetadataComplete() => 'Complete and save the required resource fields to start review.',
             default => null,
         };
@@ -36,7 +36,10 @@ final class ResourceReviewStatusService
             abort_if($page->id !== $pageId || ! $page->hasDraftPreview(), 409, 'The saved preview has changed. Reopen landing page setup.');
 
             $state = $this->state($resource, $page);
-            if ($enabled === $state['manual']) {
+            // Samples keep the status derived from their registration. Every other
+            // resource stays in Draft or Review as chosen here.
+            $isIgsn = $resource->isIgsn();
+            if ($enabled === ($state['manual'] || (! $isIgsn && $state['public_status'] === 'review'))) {
                 return $state;
             }
             if ($state['disabled_reason'] !== null) {
@@ -44,6 +47,7 @@ final class ResourceReviewStatusService
             }
 
             $page->manual_review = $enabled;
+            $page->manual_draft = ! $enabled && ! $isIgsn;
             $page->save();
 
             return $this->state($resource, $page);

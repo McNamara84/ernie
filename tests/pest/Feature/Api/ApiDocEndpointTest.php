@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\PortalSort;
 use App\Enums\ScienceTopic;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -208,7 +209,7 @@ it('returns the OpenAPI documentation as JSON', function () {
         ->assertJsonPath('paths./{portal}-search/map.get.responses.500.content.application/json.schema.$ref', '#/components/schemas/MessageResponse')
         ->assertJsonPath('paths./{portal}-search/map.get.responses.503.content.application/json.schema.$ref', '#/components/schemas/MessageResponse')
         ->assertJsonPath('components.schemas.PortalMapResponse.properties.features.items.$ref', '#/components/schemas/PortalMapFeature')
-        ->assertJsonPath('components.schemas.PortalMapResponse.properties.schemaVersion.enum.0', 3)
+        ->assertJsonPath('components.schemas.PortalMapResponse.properties.schemaVersion.enum.0', 4)
         ->assertJsonPath('components.schemas.PortalMapClusterFeature.properties.navigationBounds.$ref', '#/components/schemas/PortalMapBounds')
         ->assertJsonPath('paths./{portal}-search/map/clusters/{clusterId}.get.responses.200.content.application/json.schema.$ref', '#/components/schemas/PortalMapClusterMembersResponse')
         ->assertJsonPath('paths./{portal}-search/map/clusters/{clusterId}.get.responses.404.content.application/json.schema.$ref', '#/components/schemas/MessageResponse')
@@ -335,7 +336,7 @@ it('returns the OpenAPI documentation as JSON', function () {
         ->toContain('composition')
         ->and(data_get($spec, 'components.schemas.PortalMapMeta.required'))
         ->toBeArray()
-        ->toContain('visualizationDimension');
+        ->toContain('visualizationDimension', 'totalResources', 'resourcesWithoutPosition');
 
     $igsnFilterParameters = [
         'sample_types[]',
@@ -483,8 +484,20 @@ it('publishes the map area filter on every portal operation that uses search bou
     $pageFilters = collect($page['parameters'])->where('in', 'query')->pluck('name')->all();
     $countFilters = collect($count['parameters'])->where('in', 'query')->pluck('name')->all();
 
-    expect($pageFilters)->toEqualCanonicalizing([...$countFilters, 'page'])
+    expect($pageFilters)->toEqualCanonicalizing([...$countFilters, 'page', 'sort'])
         ->and($page['responses']['200']['content'])->toHaveKeys(['text/html', 'application/json']);
+});
+
+it('documents the publication years on every portal search and the orders of the result page', function () {
+    $paths = getJson('/api/v1/doc')->assertOk()->json('paths');
+
+    foreach (['/{portal}-search', '/{portal}-search/count', '/{portal}-search/map', '/{portal}-search/map/clusters/{clusterId}'] as $endpoint) {
+        $parameters = collect($paths[$endpoint]['get']['parameters'])->keyBy('name');
+        expect($parameters)->toHaveKeys(['publication_year_from', 'publication_year_to']);
+    }
+
+    expect(collect($paths['/{portal}-search']['get']['parameters'])->firstWhere('name', 'sort')['schema']['enum'])
+        ->toBe(array_column(PortalSort::cases(), 'value'));
 });
 
 it('serves an OpenAPI 3.2 document without legacy nullable keywords', function () {
@@ -543,6 +556,24 @@ it('dynamically replaces URLs with current APP_URL', function () {
         ->assertOk()
         ->assertJsonPath('servers.0.url', $appUrl)
         ->assertJsonPath('info.termsOfService', $appUrl.'/legal-notice');
+});
+
+it('documents the answer to query parameters that are not valid UTF-8', function (): void {
+    $spec = getJson('/api/v1/doc')->assertOk()->json();
+
+    foreach ([
+        '/{portal}-search',
+        '/{portal}-search/free-keyword-suggestions',
+        '/{portal}-search/count',
+        '/{portal}-search/map',
+        '/{portal}-search/map/clusters/{clusterId}',
+    ] as $path) {
+        expect($spec['paths'][$path]['get']['responses']['400'] ?? null)
+            ->toBe(['$ref' => '#/components/responses/PortalMalformedQueryError']);
+    }
+
+    $example = $spec['components']['responses']['PortalMalformedQueryError']['content']['application/json']['example'];
+    getJson('/doi-search/count?q=M%FCller')->assertStatus(400)->assertJson($example);
 });
 
 it('documents the canonical and deprecated community query keys with the same constraints', function (): void {

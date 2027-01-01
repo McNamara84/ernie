@@ -1719,10 +1719,22 @@ describe('transformCoverages', function (): void {
 
         $result = $this->transformer->transformCoverages($this->resource);
 
-        expect($result[0]['lonMin'])->toContain('10')
-            ->and($result[0]['lonMax'])->toContain('15')
-            ->and($result[0]['latMin'])->toContain('50')
-            ->and($result[0]['latMax'])->toContain('55');
+        expect($result[0]['lonMin'])->toBe('10')
+            ->and($result[0]['lonMax'])->toBe('15')
+            ->and($result[0]['latMin'])->toBe('50')
+            ->and($result[0]['latMax'])->toBe('55');
+    });
+
+    it('shows stored coordinates without added zeros', function (): void {
+        GeoLocation::factory()->withPoint(52.38123456, -19.7)->create([
+            'resource_id' => $this->resource->id,
+        ]);
+        $this->resource->load('geoLocations');
+
+        $result = $this->transformer->transformCoverages($this->resource);
+
+        expect($result[0]['latMin'])->toBe('-19.7')
+            ->and($result[0]['lonMin'])->toBe('52.38123456');
     });
 
     it('transforms polygon geo locations with polygon points', function (): void {

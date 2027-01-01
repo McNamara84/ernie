@@ -25,6 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { formatDateTime } from '@/lib/format';
 import type { ManagedNews, NewsManagementProps } from '@/types/news';
 
 interface Draft {
@@ -66,17 +67,7 @@ function draftFrom(news: ManagedNews): Draft {
 }
 
 function berlinTime(value: string | null): string {
-    return value
-        ? new Date(value).toLocaleString('en-GB', {
-              timeZone: 'Europe/Berlin',
-              year: 'numeric',
-              month: 'short',
-              day: '2-digit',
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZoneName: 'longOffset',
-          })
-        : '—';
+    return value ? formatDateTime(value, { timeZone: 'Europe/Berlin', timeZoneName: 'longOffset' }) : '—';
 }
 
 function InputError({ message }: { message?: string }) {

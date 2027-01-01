@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ResourceTypeFacet } from '@/types/portal';
 
@@ -76,7 +77,7 @@ export function PortalResourceTypeFilter({ facets, selectedSlugs, excludeType, o
                                         <span
                                             className={cn('ml-auto text-xs tabular-nums', isSelected ? 'text-foreground' : 'text-muted-foreground')}
                                         >
-                                            {facet.count}
+                                            {formatNumber(facet.count)}
                                         </span>
                                     </CommandItem>
                                 );

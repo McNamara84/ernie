@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
+import { formatNumber } from '@/lib/format';
 import type { ContactPersonsPageProps } from '@/types/contact-persons';
 
 function CopyEmail({ email }: { email: string }) {
@@ -204,11 +205,11 @@ export default function ContactPersons({ groups, search, pagination }: ContactPe
                                                         <Link
                                                             href={`/resources?contact=${variant.key}`}
                                                             onClick={cancelPendingSearch}
-                                                            aria-label={`View ${variant.resource_count} resources for ${variant.name}, ${variant.email || 'no email recorded'}`}
+                                                            aria-label={`View ${formatNumber(variant.resource_count)} resources for ${variant.name}, ${variant.email || 'no email recorded'}`}
                                                             title="View matching resources"
                                                         >
                                                             <Layers className="size-4" />
-                                                            {variant.resource_count} Resources
+                                                            {formatNumber(variant.resource_count)} Resources
                                                         </Link>
                                                     </Button>
                                                 )}
@@ -217,11 +218,11 @@ export default function ContactPersons({ groups, search, pagination }: ContactPe
                                                         <Link
                                                             href={`/igsns?contact=${variant.key}`}
                                                             onClick={cancelPendingSearch}
-                                                            aria-label={`View ${variant.igsn_count} IGSNs for ${variant.name}, ${variant.email || 'no email recorded'}`}
+                                                            aria-label={`View ${formatNumber(variant.igsn_count)} IGSNs for ${variant.name}, ${variant.email || 'no email recorded'}`}
                                                             title="View matching IGSNs"
                                                         >
                                                             <FlaskConical className="size-4" />
-                                                            {variant.igsn_count} IGSNs
+                                                            {formatNumber(variant.igsn_count)} IGSNs
                                                         </Link>
                                                     </Button>
                                                 )}
@@ -243,7 +244,7 @@ export default function ContactPersons({ groups, search, pagination }: ContactPe
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="text-sm text-muted-foreground" aria-live="polite">
-                        {pagination.total} contact groups · Page {pagination.current_page} of {pagination.last_page}
+                        {formatNumber(pagination.total)} contact groups · Page {pagination.current_page} of {pagination.last_page}
                     </p>
                     <div className="flex gap-2">
                         <Button

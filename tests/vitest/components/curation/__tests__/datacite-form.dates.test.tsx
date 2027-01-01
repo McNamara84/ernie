@@ -443,7 +443,7 @@ describe('DataCiteForm', () => {
             const dateInput = screen.getByRole('textbox', { name: 'Date' });
             await user.type(dateInput, `12.10.${futureYear}`);
             await user.tab();
-            expect(dateInput).toHaveValue(`12.10.${futureYear}`);
+            expect(dateInput).toHaveValue(`${futureYear}-10-12`);
             expect(dateInput).not.toHaveAttribute('aria-invalid', 'true');
             expect(screen.queryByText('Date cannot be in the future.')).not.toBeInTheDocument();
 

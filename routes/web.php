@@ -85,6 +85,7 @@ use App\Http\Controllers\UserFeedbackController;
 use App\Http\Controllers\VocabularyController;
 use App\Http\Middleware\NormalizeCommunityFilters;
 use App\Http\Middleware\PrioritizeInteractiveApiRequests;
+use App\Http\Middleware\RejectMalformedQueryEncoding;
 use App\Models\Resource;
 use App\Models\User;
 use App\Support\LandingPageDoiPrefix;
@@ -215,7 +216,7 @@ $registerPortalRoutes = static function (string $prefix, string $name, PortalSco
         ->name("portal.{$name}.search-analytics");
 };
 
-Route::middleware(NormalizeCommunityFilters::class)->group(static function () use ($registerPortalRoutes): void {
+Route::middleware([RejectMalformedQueryEncoding::class, NormalizeCommunityFilters::class])->group(static function () use ($registerPortalRoutes): void {
     $registerPortalRoutes('/doi-search', 'doi', PortalScope::DOI);
     $registerPortalRoutes('/igsn-search', 'igsn', PortalScope::IGSN);
 });

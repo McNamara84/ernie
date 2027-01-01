@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { formatNumber } from '@/lib/format';
 import { type OrcidSearchResult, OrcidService } from '@/services/orcid';
 
 interface OrcidSearchDialogProps {
@@ -29,8 +30,8 @@ function searchMessage(state: SearchState, length: number): string {
             return state.message;
         case 'results':
             if (!state.results.length) return 'No ORCID records found. Try a different name or institution.';
-            if (state.results.length < state.total) return `Showing ${state.results.length} of ${state.total} results`;
-            return `${state.total} ${state.total === 1 ? 'result' : 'results'} found`;
+            if (state.results.length < state.total) return `Showing ${state.results.length} of ${formatNumber(state.total)} results`;
+            return `${formatNumber(state.total)} ${state.total === 1 ? 'result' : 'results'} found`;
     }
 }
 

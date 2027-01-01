@@ -16,6 +16,10 @@ vi.mock('@/layouts/portal-layout', () => ({
     default: ({ children }: { children?: ReactNode }) => <main className="flex h-dvh flex-col overflow-hidden">{children}</main>,
 }));
 vi.mock('@/components/portal/PortalMap', () => ({ PortalMap: () => null }));
+// Shows the given count without asking the server for the missing total.
+vi.mock('@/hooks/use-portal-pagination', () => ({
+    usePortalPagination: (_basePath: string, pagination: PortalPageProps['pagination']) => ({ pagination, retryCount: vi.fn() }),
+}));
 
 const PORTALS: PortalContext[] = [
     { kind: 'doi', title: 'Data Portal', basePath: '/doi-search', showResourceTypeFilter: true },
@@ -84,6 +88,7 @@ function pageProps(portal: PortalContext): PortalPageProps {
             bounds: null,
             temporal: null,
         },
+        sorting: { active: 'year-desc', options: ['relevance', 'recent', 'year-desc', 'year-asc', 'title-asc', 'title-desc'] },
         temporalRange: {},
         resourceTypeFacets: [],
         communityFacets: [],
@@ -133,6 +138,35 @@ test.each(PORTALS.flatMap((portal) => WIDTHS.map((width) => ({ portal, kind: por
         );
     },
 );
+
+test.each([
+    // On the narrowest phones, only the interim text of the first pages fits on one line.
+    { width: 320, from: 1, to: 20 },
+    ...WIDTHS.map((width) => ({ width, from: 9981, to: 10000 })),
+])('keeps the order and page size inside the list and in place while counting at $width px', async ({ width, from, to }) => {
+    const props = pageProps(PORTALS[0]);
+    // Browsers show a system font until the app font is cached. Take a wide one, so the result does not depend on the machine.
+    document.documentElement.style.setProperty('--font-sans', "Verdana, 'DejaVu Sans', sans-serif");
+    onTestFinished(() => void document.documentElement.style.removeProperty('--font-sans'));
+    await page.viewport(width, 900);
+    const measure = async (pagination: Partial<PortalPageProps['pagination']>, text: string) => {
+        const { unmount } = await render(<Portal {...props} pagination={{ ...props.pagination, from, to, ...pagination }} />);
+        await expect.element(page.getByText(text)).toBeVisible();
+        await expect.element(page.getByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Publication year (newest first)');
+        const panel = page.getByTestId('portal-results-list').element().getBoundingClientRect();
+        const controls = ['Sort by', 'Results per page'].map((name) => {
+            const { top, left, right } = page.getByRole('combobox', { name }).element().getBoundingClientRect();
+            return { top, left, inside: left >= panel.left && right <= panel.right };
+        });
+        await unmount();
+        return controls;
+    };
+
+    const pending = await measure({ total: null, last_page: null, count_status: 'pending' }, `Showing ${from}-${to} results (counting total...)`);
+    const ready = await measure({ total: 12345 }, `Showing ${from}-${to} of 12,345 results`);
+    expect(ready).toEqual(pending);
+    expect(ready.map(({ inside }) => inside)).toEqual([true, true]);
+});
 
 test('shortens a long title with an ellipsis', async () => {
     await page.viewport(375, 900);

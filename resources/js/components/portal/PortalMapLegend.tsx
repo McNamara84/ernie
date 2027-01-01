@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { formatNumber } from '@/lib/format';
 import { compareMapCategoryKeys, getMapCategoryColor, getMapCategoryLabel, getMaterialCategoryStyle, isIgsnType } from '@/lib/portal-map-config';
 import type { PortalMapFeature, PortalMapVisualizationDimension, PortalResource } from '@/types/portal';
 
@@ -77,7 +78,7 @@ export function PortalMapLegend({ resources = [], features = [] }: PortalMapLege
     return (
         <div
             data-testid="portal-map-legend"
-            className="absolute right-4 bottom-4 z-1000 max-h-50 overflow-y-auto rounded-lg border bg-background/90 px-3 py-2 text-xs shadow-md backdrop-blur-sm"
+            className="pointer-events-auto ml-auto max-h-50 shrink-0 overflow-y-auto rounded-lg border bg-background/90 px-3 py-2 text-xs shadow-md backdrop-blur-sm"
         >
             <div className="mb-1 font-semibold text-muted-foreground">{dimension === 'material' ? 'Material' : 'Resource Types'}</div>
             <div className="space-y-1">
@@ -109,9 +110,9 @@ export function PortalMapLegend({ resources = [], features = [] }: PortalMapLege
                             <span>{entry.label}</span>
                             <span
                                 className="ml-auto text-muted-foreground tabular-nums"
-                                aria-label={`${entry.count} ${entry.count === 1 ? 'location' : 'locations'}`}
+                                aria-label={`${formatNumber(entry.count)} ${entry.count === 1 ? 'location' : 'locations'}`}
                             >
-                                {entry.count.toLocaleString()}
+                                {formatNumber(entry.count)}
                             </span>
                         </div>
                     );
