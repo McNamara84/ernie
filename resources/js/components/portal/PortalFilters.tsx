@@ -183,7 +183,8 @@ export function PortalFilters({
             aria-label="Filters"
             data-testid="portal-filter-sidebar"
         >
-            <div className="flex h-12 shrink-0 items-center justify-between border-b px-3">
+            {/* Without the collapse button, the panel sits in a sheet whose close button overlays the top right corner. */}
+            <div className={cn('flex h-12 shrink-0 items-center justify-between border-b px-3', !showCollapseButton && 'pr-10')}>
                 <div className="flex items-center gap-2">
                     <Filter className="h-4 w-4" />
                     <span className="font-semibold">Filters</span>
