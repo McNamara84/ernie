@@ -123,6 +123,18 @@ If the repository stays under `D:\` or another NTFS path:
 
     On Windows, the hook uses `npm.cmd` so commits from GitHub Desktop do not depend on Bash or WSL. If an older hook reports `WSL ... execvpe(/bin/bash) failed`, update `.githooks/pre-commit` to the current version.
 
+    For a checkout inside WSL that is opened from Windows (`\\wsl.localhost\<distribution>\...`, for example in GitHub Desktop), the hook runs itself in that WSL distribution instead, because `npm.cmd` cannot start in such a path. It then uses the Node, npm and Docker of the distribution. Git for Windows must trust the checkout once:
+
+    ```powershell
+    git config --global --add safe.directory '%(prefix)///wsl.localhost/<distribution>/home/<user>/src/ernie'
+    ```
+
+    Also run this once in the checkout. Without it, Git for Windows and Git in WSL store different file details in the index, so each of them reads all files again after the other one was used, which can take about a minute:
+
+    ```bash
+    git config core.checkStat minimal
+    ```
+
     Flatpak Git clients run the hook on the host through `flatpak-spawn --host`, where Docker, Node, and npm are installed. Git's repository and index environment is forwarded so the checks also respect an alternate staging index. The GitHub Desktop Flatpak already permits host execution; no additional Flatpak override is needed.
 
     On Linux and macOS, the hook also checks `$VOLTA_HOME/bin` (or `~/.volta/bin`) when Node or npm is missing from the Git client's `PATH`, so a desktop Git client can use an existing Volta installation without loading shell startup files. The `volta` pins in `package.json` select Node **26.15.1** and npm **12.2.3** automatically for this checkout. Keep those pins aligned with `.node-version` and `packageManager` when updating the toolchain. Other installations must make both Node and npm available on the Git client's `PATH`. Use the Node version pinned in `.node-version` and restart the Git client after changing your Node installation or `PATH`.
