@@ -35,7 +35,7 @@ class UpdateLandingPageTemplateRequest extends FormRequest
             ? LandingPageTemplate::IGSN_SECTIONS
             : LandingPageTemplate::RESOURCE_SECTIONS;
 
-        if ($template->isDefault() && $this->hasAny(['card_titles', 'igsn_field_layout'])) {
+        if ($template->isDefault() && $this->hasAny(['card_titles', 'igsn_field_layout', 'show_missing_values'])) {
             throw new HttpResponseException(response()->json([
                 'message' => 'Only display settings and community assignments can be updated on built-in copy templates.',
                 'error' => 'default_template_immutable',
@@ -46,6 +46,7 @@ class UpdateLandingPageTemplateRequest extends FormRequest
             'card_titles' => ['sometimes', 'nullable', Rule::array($template->editableTitleKeys())],
             'card_titles.*' => ['nullable', 'string', 'max:120', 'not_regex:/[\p{Cc}\p{Zl}\p{Zp}]/u'],
             'igsn_field_layout' => $isIgsn ? ['sometimes', 'nullable', 'array'] : ['missing'],
+            'show_missing_values' => $isIgsn ? ['sometimes', 'required', 'boolean'] : ['missing'],
             'name' => ['sometimes', 'filled', 'string', 'min:1', 'max:255', Rule::unique('landing_page_templates', 'name')->ignore($template->id)],
             'right_column_order' => ['sometimes', 'array'],
             'right_column_order.*' => ['required', 'string', Rule::in($allowedSections)],

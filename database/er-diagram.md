@@ -910,6 +910,7 @@ erDiagram
         smallint creator_display_limit "default 50"
         smallint contributor_display_limit "default 50"
         smallint citation_author_display_limit "default 50"
+        boolean show_missing_values "default true; N/A for missing IGSN metadata"
         bigint created_by FK "nullable"
         timestamp created_at
         timestamp updated_at

@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { apiErrorBody, apiRequest } from '@/lib/api-client';
 import { blockedDestination, DEFAULT_FIELD_LAYOUT, sameLayout } from '@/pages/LandingPages/lib/igsn-fields';
@@ -565,7 +566,7 @@ type EditorProps = {
 };
 
 function errorTab(key: string) {
-    if (key.startsWith('igsn_field_layout')) return 'fields';
+    if (/^(igsn_field_layout|show_missing_values)/.test(key)) return 'fields';
     if (key.startsWith('excluded_')) return 'visibility';
     if (/^(card_titles|left_column_order|right_column_order|hidden_sections)/.test(key)) return 'cards';
     return 'settings';
@@ -612,6 +613,9 @@ export function TemplateEditorDialog({ template: editTemplate, communities, date
     const [fieldDraft, setFieldDraft] = useState<IgsnFieldDraft>({ layout: originalFields });
     const { layout } = fieldDraft;
     const fieldsChanged = igsn && !sameLayout(originalFields, layout);
+    const originalShowMissing = editTemplate.show_missing_values ?? true;
+    const [showMissing, setShowMissing] = useState(originalShowMissing);
+    const showMissingChanged = igsn && showMissing !== originalShowMissing;
     const blocked = fieldsChanged && blockedDestination(originalFields, layout, orders.hidden);
     const changeTab = (next: string) => {
         setDraft({ ...draft, active: null });
@@ -649,6 +653,7 @@ export function TemplateEditorDialog({ template: editTemplate, communities, date
                     excluded_relation_type_ids: editExcludedRelationTypeIds,
                     ...(titlesChanged && { card_titles: Object.keys(titles).length ? titles : null }),
                     ...(fieldsChanged && { igsn_field_layout: sameLayout(layout, DEFAULT_FIELD_LAYOUT) ? null : layout }),
+                    ...(showMissingChanged && { show_missing_values: showMissing }),
                 }),
             };
             await apiRequest(`/landing-pages/${editTemplate.id}`, { method: 'PUT', body: payload });
@@ -826,7 +831,22 @@ export function TemplateEditorDialog({ template: editTemplate, communities, date
                             />
                         </TabsContent>
                         {igsn && (
-                            <TabsContent value="fields" className="min-h-0 overflow-y-auto p-4 sm:px-6">
+                            <TabsContent value="fields" className="min-h-0 space-y-4 overflow-y-auto p-4 sm:px-6">
+                                <div className="flex items-start gap-3 rounded-lg border p-3">
+                                    <Switch
+                                        id="show-missing-values"
+                                        className="mt-0.5"
+                                        aria-describedby="show-missing-values-help"
+                                        checked={showMissing}
+                                        onCheckedChange={setShowMissing}
+                                    />
+                                    <div className="min-w-0 space-y-1">
+                                        <Label htmlFor="show-missing-values">Show N/A for missing values</Label>
+                                        <p id="show-missing-values-help" className="text-xs text-muted-foreground">
+                                            Turn this off to leave out fields without a value. Cards without any value disappear too.
+                                        </p>
+                                    </div>
+                                </div>
                                 <IgsnFieldEditor
                                     draft={fieldDraft}
                                     hidden={orders.hidden}
@@ -899,7 +919,7 @@ export function TemplateEditorDialog({ template: editTemplate, communities, date
                 <DialogFooter className={copy ? 'gap-2' : 'shrink-0 flex-row items-center justify-end gap-2 border-t p-3 sm:px-6'}>
                     {!copy && (
                         <span className="mr-auto hidden text-xs text-muted-foreground sm:block">
-                            {titlesChanged || fieldsChanged ? 'Unsaved changes' : 'Changes apply to this template only.'}
+                            {titlesChanged || fieldsChanged || showMissingChanged ? 'Unsaved changes' : 'Changes apply to this template only.'}
                         </span>
                     )}
                     <Button variant="outline" disabled={saving} onClick={onClose}>

@@ -67,33 +67,76 @@ it('persists and independently resets titles and the ordered layout for managers
     expect($template->refresh()->igsn_field_layout)->toBeNull();
 })->with(['admin', 'groupLeader']);
 
+it('stores the N/A switch per IGSN template and refreshes published pages only when it changes', function (string $role): void {
+    $this->actingAs(User::factory()->$role()->create());
+    $template = LandingPageTemplate::factory()->igsn()->create();
+    $other = LandingPageTemplate::factory()->igsn()->create();
+    $url = "/landing-pages/{$template->id}";
+    $page = LandingPage::factory()->published()->create(['landing_page_template_id' => $template->id]);
+    $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
+    $key = CacheKey::LANDING_PAGE_RENDER_DATA->key($page->id);
+    expect($template->refresh()->showsMissingValues())->toBeTrue();
+
+    $cache->put($key, ['props' => []], 600);
+    $this->putJson($url, ['show_missing_values' => true])->assertOk()->assertJsonPath('template.show_missing_values', true);
+    expect($cache->has($key))->toBeTrue();
+
+    $this->putJson($url, ['show_missing_values' => false])->assertOk()->assertJsonPath('template.show_missing_values', false);
+    expect($cache->has($key))->toBeFalse()
+        ->and($template->refresh()->showsMissingValues())->toBeFalse()
+        ->and($other->refresh()->showsMissingValues())->toBeTrue();
+
+    // Other settings, including a reset of the field layout, leave the switch alone.
+    $this->putJson($url, ['creator_display_limit' => 17, 'igsn_field_layout' => null])
+        ->assertOk()->assertJsonPath('template.show_missing_values', false);
+    $this->putJson($url, ['show_missing_values' => true])->assertOk()->assertJsonPath('template.show_missing_values', true);
+})->with(['admin', 'groupLeader']);
+
+it('rejects invalid N/A switches and refuses them on resource templates without partial changes', function (): void {
+    $this->actingAs(User::factory()->admin()->create());
+    $igsn = LandingPageTemplate::factory()->igsn()->create();
+    $resource = LandingPageTemplate::factory()->create();
+    foreach ([null, '', 'sometimes', []] as $invalid) {
+        $this->putJson("/landing-pages/{$igsn->id}", ['show_missing_values' => $invalid, 'creator_display_limit' => 99])
+            ->assertUnprocessable()->assertJsonValidationErrors('show_missing_values');
+    }
+    $this->putJson("/landing-pages/{$resource->id}", ['show_missing_values' => false, 'creator_display_limit' => 99])
+        ->assertUnprocessable()->assertJsonValidationErrors('show_missing_values');
+    expect($igsn->refresh()->creator_display_limit)->not->toBe(99)
+        ->and($igsn->showsMissingValues())->toBeTrue()
+        ->and($resource->refresh()->creator_display_limit)->not->toBe(99);
+});
+
 it('rejects new keys on either copy even when empty, mixed or spoofed', function (string $type): void {
     $this->actingAs(User::factory()->groupLeader()->create());
     $copy = LandingPageTemplate::defaultForType($type);
-    foreach ([['card_titles' => null], ['igsn_field_layout' => []], ['card_titles' => ['usage' => 'Stats']]] as $input) {
+    foreach ([['card_titles' => null], ['igsn_field_layout' => []], ['card_titles' => ['usage' => 'Stats']], ['show_missing_values' => false]] as $input) {
         $this->putJson("/landing-pages/{$copy->id}", $input + ['is_default' => false, 'creator_display_limit' => 17])
             ->assertForbidden()->assertJsonPath('error', 'default_template_immutable');
     }
     expect($copy->refresh()->creator_display_limit)->not->toBe(17);
-    $this->postJson('/landing-pages', ['template_type' => $type, 'name' => 'Cloned', 'card_titles' => [], 'igsn_field_layout' => null])
-        ->assertUnprocessable()->assertJsonValidationErrors(['card_titles', 'igsn_field_layout']);
+    $this->postJson('/landing-pages', ['template_type' => $type, 'name' => 'Cloned', 'card_titles' => [], 'igsn_field_layout' => null, 'show_missing_values' => false])
+        ->assertUnprocessable()->assertJsonValidationErrors(['card_titles', 'igsn_field_layout', 'show_missing_values']);
     $this->postJson('/landing-pages', ['template_type' => $type, 'name' => 'Cloned'])
-        ->assertCreated()->assertJsonPath('template.card_titles', null)->assertJsonPath('template.igsn_field_layout', null);
+        ->assertCreated()->assertJsonPath('template.card_titles', null)->assertJsonPath('template.igsn_field_layout', null)
+        ->assertJsonPath('template.show_missing_values', true);
 })->with(['resource', 'igsn']);
 
 it('ignores and repairs stray copy settings', function (): void {
     $copy = LandingPageTemplate::ensureIgsnDefaultTemplateExists();
-    $copy->update(['card_titles' => ['general' => 'Stray'], 'igsn_field_layout' => movedPurposeLayout()]);
-    expect($copy->customTitles())->toBeNull()->and(IgsnFieldLayout::forTemplate($copy))->toBeNull();
+    $copy->update(['card_titles' => ['general' => 'Stray'], 'igsn_field_layout' => movedPurposeLayout(), 'show_missing_values' => false]);
+    expect($copy->customTitles())->toBeNull()->and(IgsnFieldLayout::forTemplate($copy))->toBeNull()->and($copy->showsMissingValues())->toBeTrue();
     LandingPageTemplate::ensureSystemTemplatesExist();
-    expect($copy->refresh()->card_titles)->toBeNull()->and($copy->igsn_field_layout)->toBeNull();
+    expect($copy->refresh()->card_titles)->toBeNull()->and($copy->igsn_field_layout)->toBeNull()->and($copy->show_missing_values)->toBeTrue();
 });
 
-it('denies both edits to non managers', function (string $role): void {
+it('denies these edits to non managers', function (string $role): void {
     $template = LandingPageTemplate::factory()->igsn()->create();
     $this->actingAs(User::factory()->$role()->create())->putJson("/landing-pages/{$template->id}", [
         'card_titles' => ['general' => 'Sample'], 'igsn_field_layout' => movedPurposeLayout(),
     ])->assertForbidden();
+    $this->putJson("/landing-pages/{$template->id}", ['show_missing_values' => false])->assertForbidden();
+    expect($template->refresh()->showsMissingValues())->toBeTrue();
 })->with(['curator', 'beginner']);
 
 it('allows grouped resource titles but rejects IGSN data and invalid headings atomically', function (string $role): void {

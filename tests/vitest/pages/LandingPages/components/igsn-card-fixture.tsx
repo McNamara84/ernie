@@ -40,6 +40,7 @@ interface Props {
     fundingReferences?: LandingPageResource['funding_references'];
     dates?: LandingPageResource['dates'];
     descriptions?: LandingPageResource['descriptions'];
+    showMissing?: boolean;
 }
 
 export function SampleCard({
@@ -52,10 +53,11 @@ export function SampleCard({
     fundingReferences,
     dates,
     descriptions,
+    showMissing,
 }: Props) {
     const values = buildIgsnFieldValues(
         { igsn_metadata: igsn, igsn_classifications: classifications, contributors, funding_references: fundingReferences, dates, descriptions },
         datasetTitle,
     );
-    return <IgsnMetadataCard card={card} fields={fields} values={values} />;
+    return <IgsnMetadataCard card={card} fields={fields} values={values} showMissing={showMissing} />;
 }

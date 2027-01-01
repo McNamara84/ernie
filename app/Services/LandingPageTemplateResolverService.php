@@ -114,6 +114,7 @@ final class LandingPageTemplateResolverService
 
         if ($template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN) {
             $props['igsnFieldLayout'] = IgsnFieldLayout::forTemplate($template);
+            $props['showMissingValues'] = $template->showsMissingValues();
         }
 
         return $props;

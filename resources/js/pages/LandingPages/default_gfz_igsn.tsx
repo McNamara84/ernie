@@ -58,6 +58,7 @@ interface DefaultGfzIgsnTemplatePageProps {
     supportsIso19115?: boolean;
     cardTitles?: CardTitles | null;
     igsnFieldLayout?: IgsnFieldLayout | null;
+    showMissingValues?: boolean;
     sectionOrder?: SectionOrder | null;
     customLogoUrl?: string | null;
     displayLimits?: LandingPageDisplayLimits;
@@ -98,6 +99,7 @@ export default function DefaultGfzIgsnTemplate() {
         igsnCoreMissingFields,
         cardTitles,
         igsnFieldLayout,
+        showMissingValues,
         sectionOrder,
         customLogoUrl,
         displayLimits,
@@ -127,6 +129,7 @@ export default function DefaultGfzIgsnTemplate() {
                 heading={cardTitles?.[card]}
                 fields={(igsnFieldLayout ?? DEFAULT_FIELD_LAYOUT)[card]}
                 values={values}
+                showMissing={showMissingValues}
             />
         );
         const metadataSection = (key: MetadataSectionKey): ReactNode => (
@@ -260,6 +263,7 @@ export default function DefaultGfzIgsnTemplate() {
         citationStyles,
         typeVisibility,
         igsnFieldLayout,
+        showMissingValues,
     ]);
 
     return (

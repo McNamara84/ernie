@@ -234,6 +234,27 @@ describe('DefaultGfzIgsnTemplate', () => {
         expect(screen.queryByText('Longitude')).not.toBeInTheDocument();
     });
 
+    it.each([false, true])('hides fields and cards without values when the template turns N/A off in preview=%s', (isPreview) => {
+        mockUsePage.mockReturnValue({
+            props: {
+                resource: { ...mockResource, igsn_metadata: { igsn: 'TEST', material: 'Rock' } },
+                landingPage: mockLandingPage,
+                isPreview,
+                sectionOrder: allIgsnSectionsVisible,
+                igsnFieldLayout: moveField(DEFAULT_FIELD_LAYOUT, 'purpose', 'igsn_drilling', 0, []),
+                showMissingValues: false,
+            },
+        } as unknown as ReturnType<typeof usePage>);
+        render(<DefaultGfzIgsnTemplate />);
+        const labels = (name: string) => [...screen.getByRole('region', { name }).querySelectorAll('dt')].map((term) => term.textContent);
+        expect(labels('General')).toEqual(['IGSN']);
+        expect(labels('Acquisition')).toEqual(['Material']);
+        for (const name of ['Repositories', 'Location', 'Methods', 'Drilling']) {
+            expect(screen.queryByRole('heading', { name })).not.toBeInTheDocument();
+        }
+        expect(screen.queryByText('N/A')).not.toBeInTheDocument();
+    });
+
     it('shows Purpose in position three and omits the empty Drilling card in every community', () => {
         mockUsePage.mockReturnValue({
             props: {

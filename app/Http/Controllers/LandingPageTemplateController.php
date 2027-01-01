@@ -116,6 +116,7 @@ class LandingPageTemplateController extends Controller
                 'template_type' => $templateType,
                 'card_titles' => null,
                 'igsn_field_layout' => null,
+                'show_missing_values' => true,
                 'logo_path' => null,
                 'logo_filename' => null,
                 'right_column_order' => $defaultTemplate->right_column_order,
@@ -170,7 +171,7 @@ class LandingPageTemplateController extends Controller
 
             if (! $landingPageTemplate->isDefault()) {
                 $landingPageTemplate->fill(array_intersect_key($validated, array_flip([
-                    'name', 'left_column_order', 'right_column_order', 'hidden_sections',
+                    'name', 'left_column_order', 'right_column_order', 'hidden_sections', 'show_missing_values',
                 ])));
 
                 if (array_key_exists('card_titles', $validated)) {
@@ -569,6 +570,7 @@ class LandingPageTemplateController extends Controller
             $payload['card_titles'] = $template->customTitles();
             $payload['igsn_field_layout'] = IgsnFieldLayout::forTemplate($template);
         }
+        $payload['show_missing_values'] = $template->showsMissingValues();
         $orders = $template->sectionOrders();
         $payload['left_column_order'] = $orders['left'];
         $payload['right_column_order'] = $orders['right'];
