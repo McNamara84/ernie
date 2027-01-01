@@ -30,6 +30,8 @@ beforeEach(function (): void {
         'datacite.production.igsn_prefix' => '10.60510', 'datacite.production.igsn_client_id' => 'igsn.repo',
         'datacite.production.igsn_username' => 'IGSN.TEST', 'datacite.production.igsn_password' => 'fixture',
     ]);
+    // Embargoes until 2027-01-01 are still running, unless a test moves the clock.
+    $this->travelTo(Carbon::parse('2026-12-30', 'Europe/Berlin'));
 });
 
 function workflowEmbargo(string $date): Resource
