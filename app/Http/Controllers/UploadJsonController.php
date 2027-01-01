@@ -33,6 +33,7 @@ use App\Support\DataCite\Profile\DataCiteProfile;
 use App\Support\DataCite\Profile\ProfileCodec;
 use App\Support\DataCite\Profile\ProfileMigration;
 use App\Support\DataCiteDateNormalizer;
+use App\Support\GeoLocations\CoordinateFormatter;
 use App\Support\GeoLocations\GeoLocationWriteReport;
 use App\Support\LanguageTag;
 use App\Support\MslLaboratoryService;
@@ -1235,9 +1236,7 @@ class UploadJsonController extends Controller
             return '';
         }
 
-        $float = (float) $trimmed;
-
-        return number_format($float, 6, '.', '');
+        return CoordinateFormatter::format((float) $trimmed);
     }
 
     /**

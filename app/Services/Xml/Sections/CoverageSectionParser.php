@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Xml\Sections;
 
 use App\Services\TemporalCoverageValueService;
+use App\Support\GeoLocations\CoordinateFormatter;
 use App\Support\Xml\XmlElementHelpers;
 use Saloon\XmlWrangler\Data\Element;
 use Saloon\XmlWrangler\XmlReader;
@@ -110,9 +111,7 @@ final readonly class CoverageSectionParser
             return '';
         }
 
-        $float = (float) $trimmed;
-
-        return number_format($float, 6, '.', '');
+        return CoordinateFormatter::format((float) $trimmed);
     }
 
     /**

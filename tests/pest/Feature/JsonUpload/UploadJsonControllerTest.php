@@ -441,8 +441,8 @@ describe('JSON Upload - DataCite JSON format', function () {
 
         expect($data['coverages'])->toHaveCount(1);
         expect($data['coverages'][0]['description'])->toBe('Potsdam');
-        expect($data['coverages'][0]['latMin'])->toBe('52.380000');
-        expect($data['coverages'][0]['lonMin'])->toBe('13.060000');
+        expect($data['coverages'][0]['latMin'])->toBe('52.38');
+        expect($data['coverages'][0]['lonMin'])->toBe('13.06');
         expect($data['coverages'][0]['temporalMode'])->toBe('interval');
     });
 

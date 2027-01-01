@@ -35,10 +35,10 @@ vi.mock('@/components/curation/fields/spatial-temporal-coverage/BoxForm', () => 
             <button
                 onClick={() =>
                     onBatchChange({
-                        latMin: '48.100000',
-                        latMax: '48.200000',
-                        lonMin: '11.500000',
-                        lonMax: '11.700000',
+                        latMin: '48.1',
+                        latMax: '48.2',
+                        lonMin: '11.5',
+                        lonMax: '11.7',
                     })
                 }
                 data-testid="select-rectangle-btn"
@@ -241,8 +241,8 @@ describe('CoverageEntry', () => {
                 type: 'box',
                 latMin: '48.137154',
                 lonMin: '11.576124',
-                latMax: '48.200000',
-                lonMax: '11.600000',
+                latMax: '48.2',
+                lonMax: '11.6',
                 startDate: '2024-01-01',
                 endDate: '2024-12-31',
                 description: 'Test description',
@@ -298,41 +298,11 @@ describe('CoverageEntry', () => {
             await user.click(selectRectangleButton);
 
             expect(mockOnBatchChange).toHaveBeenCalledWith({
-                latMin: '48.100000',
-                latMax: '48.200000',
-                lonMin: '11.500000',
-                lonMax: '11.700000',
+                latMin: '48.1',
+                latMax: '48.2',
+                lonMin: '11.5',
+                lonMax: '11.7',
             });
-        });
-
-        test('formats coordinates to 6 decimal places when selecting point', async () => {
-            const user = userEvent.setup();
-            render(<CoverageEntry {...defaultProps} />);
-
-            const selectPointButton = screen.getByTestId('select-point-btn');
-            await user.click(selectPointButton);
-
-            const call = mockOnBatchChange.mock.calls[0][0];
-            expect(call.latMin).toMatch(/^\d+\.\d{6}$/);
-            expect(call.lonMin).toMatch(/^\d+\.\d{6}$/);
-        });
-
-        test('formats coordinates to 6 decimal places when selecting rectangle', async () => {
-            const user = userEvent.setup();
-            const boxEntry: SpatialTemporalCoverageEntry = {
-                ...defaultEntry,
-                type: 'box',
-            };
-            render(<CoverageEntry {...defaultProps} entry={boxEntry} />);
-
-            const selectRectangleButton = screen.getByTestId('select-rectangle-btn');
-            await user.click(selectRectangleButton);
-
-            const call = mockOnBatchChange.mock.calls[0][0];
-            expect(call.latMin).toMatch(/^\d+\.\d{6}$/);
-            expect(call.latMax).toMatch(/^\d+\.\d{6}$/);
-            expect(call.lonMin).toMatch(/^\d+\.\d{6}$/);
-            expect(call.lonMax).toMatch(/^\d+\.\d{6}$/);
         });
     });
 
@@ -466,12 +436,11 @@ describe('CoverageEntry', () => {
             await user.click(screen.getByText('Select Rectangle'));
 
             // Should call onBatchChange with all coordinate fields updated at once
-            // The mock formats to 6 decimals
             expect(mockOnBatchChange).toHaveBeenCalledWith({
-                latMin: '48.100000',
-                lonMin: '11.500000',
-                latMax: '48.200000',
-                lonMax: '11.700000',
+                latMin: '48.1',
+                lonMin: '11.5',
+                latMax: '48.2',
+                lonMax: '11.7',
             });
         });
 
@@ -481,8 +450,8 @@ describe('CoverageEntry', () => {
                 ...defaultEntry,
                 latMin: '48.137154',
                 lonMin: '11.576124',
-                latMax: '48.200000',
-                lonMax: '11.700000',
+                latMax: '48.2',
+                lonMax: '11.7',
             };
 
             render(<CoverageEntry {...defaultProps} isFirst={false} entry={entry} />);

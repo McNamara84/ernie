@@ -200,6 +200,10 @@
             {
                 "title": "Results without a marker on the portal map",
                 "description": "The portals often list more results than the map shows, because some have no position or cover the whole globe. The map now names their number, for example 17 of 19 results. A single Resource with a bounding box, polygon, or line now has a normal marker instead of a circle with the number 1."
+            },
+            {
+                "title": "Coordinates without added zeros",
+                "description": "ERNIE added zeros to coordinates, for example -19.70000000 for -19.7. The Data Editor, DataCite XML and Dublin Core in OAI-PMH now show only the digits that were entered. The Data Editor and uploaded files also keep eight decimal places instead of six, so 52.38123456 stays complete."
             }
         ]
     },

@@ -482,6 +482,21 @@ describe('CoordinateCsvImport Component', () => {
             expect(mockOnClose).toHaveBeenCalled();
         });
 
+        it('keeps all digits of the imported coordinates', async () => {
+            const user = await uploadFile('latitude,longitude\n52.38123456,13.06612345\n-19.7,134.5\n0,0.00000001');
+
+            await user.click(await screen.findByRole('button', { name: /Import 3 Points/ }));
+
+            expect(mockOnImport).toHaveBeenLastCalledWith(
+                [
+                    { lat: 52.38123456, lon: 13.06612345 },
+                    { lat: -19.7, lon: 134.5 },
+                    { lat: 0, lon: 0.00000001 },
+                ],
+                'replace',
+            );
+        });
+
         it('calls onImport with append mode when selected', async () => {
             await render(<CoordinateCsvImport {...defaultProps} existingPointCount={2} />);
             const fileInput = getFileInput();

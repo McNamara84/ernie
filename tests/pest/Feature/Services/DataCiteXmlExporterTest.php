@@ -996,17 +996,50 @@ describe('DataCiteXmlExporter - Rights', function () {
 });
 
 describe('DataCiteXmlExporter - GeoLocations', function () {
-    // Note: GeoLocation tests that create actual GeoLocation records are skipped
-    // because the geo_location_polygons table is missing from the test schema.
-    // The buildGeoLocations method loads the polygons relation which fails.
-    // TODO: Add geo_location_polygons migration or mock the relation.
-
     test('skips geoLocations when none exist', function () {
         $resource = Resource::factory()->create();
 
         $xml = $this->exporter->export($resource);
 
         expect($xml)->not->toContain('<geoLocations>');
+    });
+
+    test('exports coordinates without added zeros and with all digits', function () {
+        $resource = Resource::factory()->create();
+        GeoLocation::create([
+            'resource_id' => $resource->id, 'geo_type' => 'point', 'position' => 0,
+            'point_longitude' => '134.5', 'point_latitude' => '-19.7',
+        ]);
+        GeoLocation::create([
+            'resource_id' => $resource->id, 'geo_type' => 'box', 'position' => 1,
+            'west_bound_longitude' => '-180', 'east_bound_longitude' => '13.06612345',
+            'south_bound_latitude' => '0', 'north_bound_latitude' => '52.38123456',
+        ]);
+        GeoLocation::create([
+            'resource_id' => $resource->id, 'geo_type' => 'polygon', 'position' => 2,
+            'polygon_points' => [
+                ['longitude' => 13.1, 'latitude' => 52.38123456],
+                ['longitude' => 13.2, 'latitude' => 52.4],
+                ['longitude' => 13.3, 'latitude' => 52.3],
+            ],
+            'in_polygon_point_longitude' => '13.2', 'in_polygon_point_latitude' => '52.36123456',
+        ]);
+
+        $document = new DOMDocument;
+        expect($document->loadXML($this->exporter->export($resource->fresh())))->toBeTrue();
+        $xpath = new DOMXPath($document);
+        $xpath->registerNamespace('d', 'http://datacite.org/schema/kernel-4');
+        $value = fn (string $path): string => $xpath->evaluate("string(/d:resource/d:geoLocations/d:geoLocation/{$path})");
+
+        expect($value('d:geoLocationPoint/d:pointLongitude'))->toBe('134.5')
+            ->and($value('d:geoLocationPoint/d:pointLatitude'))->toBe('-19.7')
+            ->and($value('d:geoLocationBox/d:westBoundLongitude'))->toBe('-180')
+            ->and($value('d:geoLocationBox/d:eastBoundLongitude'))->toBe('13.06612345')
+            ->and($value('d:geoLocationBox/d:southBoundLatitude'))->toBe('0')
+            ->and($value('d:geoLocationBox/d:northBoundLatitude'))->toBe('52.38123456')
+            ->and($value('d:geoLocationPolygon/d:polygonPoint[1]/d:pointLatitude'))->toBe('52.38123456')
+            ->and($value('d:geoLocationPolygon/d:inPolygonPoint/d:pointLongitude'))->toBe('13.2')
+            ->and($value('d:geoLocationPolygon/d:inPolygonPoint/d:pointLatitude'))->toBe('52.36123456');
     });
 });
 

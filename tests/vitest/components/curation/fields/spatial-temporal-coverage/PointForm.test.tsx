@@ -15,6 +15,9 @@ vi.mock('@/components/curation/fields/spatial-temporal-coverage/MapPicker', () =
             <button data-testid="select-point" onClick={() => onPointSelected(52.123456, 13.654321)}>
                 Select Point
             </button>
+            <button data-testid="select-short-point" onClick={() => onPointSelected(-19.7, 134.50000049)}>
+                Select Short Point
+            </button>
         </div>
     ),
 }));
@@ -97,6 +100,15 @@ describe('PointForm', () => {
             latMax: '',
             lonMax: '',
         });
+    });
+
+    it('rounds a point from the map to six decimal places without adding zeros', () => {
+        const onBatchChange = vi.fn();
+        render(<PointForm {...defaultProps} onBatchChange={onBatchChange} />);
+
+        screen.getByTestId('select-short-point').click();
+
+        expect(onBatchChange).toHaveBeenCalledWith({ latMin: '-19.7', lonMin: '134.5', latMax: '', lonMax: '' });
     });
 
     it('provides onChange handler to CoordinateInputs', () => {

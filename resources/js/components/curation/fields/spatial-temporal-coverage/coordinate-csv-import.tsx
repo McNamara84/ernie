@@ -11,6 +11,7 @@ import { formatNumber } from '@/lib/format';
 import { type CsvRow, EMPTY_CSV_MESSAGE } from '../csv-import/csv-file';
 import { CsvImportActions, CsvImportPanel, CsvImportSuccess } from '../csv-import/csv-import-panel';
 import { type CsvImportError, type CsvImportResult, type CsvParseContext, useCsvImport } from '../csv-import/use-csv-import';
+import { MAX_COORDINATE_DECIMALS } from './coordinate-points';
 import type { PolygonPoint } from './types';
 
 const MAX_POINTS_COUNT = 10_000;
@@ -69,6 +70,10 @@ function validateCoordinate(text: string, field: 'Latitude' | 'Longitude', limit
     return Math.abs(value) > limit ? `${value} is out of range (must be -${limit} to +${limit})` : null;
 }
 
+function roundCoordinate(text: string): number {
+    return Number(parseFloat(text).toFixed(MAX_COORDINATE_DECIMALS));
+}
+
 function withoutConsecutiveDuplicates(points: PolygonPoint[]): PolygonPoint[] {
     return points.filter((point, index) => index === 0 || point.lat !== points[index - 1].lat || point.lon !== points[index - 1].lon);
 }
@@ -123,7 +128,7 @@ function parseCoordinates(file: File, { signal, onProgress }: CsvParseContext): 
                     const error = latError ?? validateCoordinate(lon, 'Longitude', 180);
 
                     if (error) errors.push({ row: rowCount + 1, field: latError ? 'latitude' : 'longitude', message: error });
-                    else points.push({ lat: Number(parseFloat(lat).toFixed(6)), lon: Number(parseFloat(lon).toFixed(6)) });
+                    else points.push({ lat: roundCoordinate(lat), lon: roundCoordinate(lon) });
                 }
 
                 onProgress(Math.min(Math.round((results.meta.cursor / file.size) * 100), 99));

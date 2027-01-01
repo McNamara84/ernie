@@ -1,3 +1,4 @@
+import { formatMapCoordinate } from './coordinate-points';
 import CoordinateInputs from './CoordinateInputs';
 import MapPicker from './MapPicker';
 import type { SpatialTemporalCoverageEntry } from './types';
@@ -11,8 +12,8 @@ interface PointFormProps {
 
 export default function PointForm({ entry, apiKey, onChange, onBatchChange }: PointFormProps) {
     const handlePointSelected = (lat: number, lng: number) => {
-        const latMinStr = lat.toFixed(6);
-        const lonMinStr = lng.toFixed(6);
+        const latMinStr = formatMapCoordinate(lat);
+        const lonMinStr = formatMapCoordinate(lng);
 
         console.log('Point selected:', { lat: latMinStr, lng: lonMinStr });
 
