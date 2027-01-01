@@ -545,6 +545,24 @@ it('dynamically replaces URLs with current APP_URL', function () {
         ->assertJsonPath('info.termsOfService', $appUrl.'/legal-notice');
 });
 
+it('documents the answer to query parameters that are not valid UTF-8', function (): void {
+    $spec = getJson('/api/v1/doc')->assertOk()->json();
+
+    foreach ([
+        '/{portal}-search',
+        '/{portal}-search/free-keyword-suggestions',
+        '/{portal}-search/count',
+        '/{portal}-search/map',
+        '/{portal}-search/map/clusters/{clusterId}',
+    ] as $path) {
+        expect($spec['paths'][$path]['get']['responses']['400'] ?? null)
+            ->toBe(['$ref' => '#/components/responses/PortalMalformedQueryError']);
+    }
+
+    $example = $spec['components']['responses']['PortalMalformedQueryError']['content']['application/json']['example'];
+    getJson('/doi-search/count?q=M%FCller')->assertStatus(400)->assertJson($example);
+});
+
 it('documents the canonical and deprecated community query keys with the same constraints', function (): void {
     $paths = getJson('/api/v1/doc')->assertOk()->json('paths');
     foreach (['/{portal}-search', '/{portal}-search/count', '/{portal}-search/map', '/{portal}-search/map/clusters/{clusterId}'] as $endpoint) {

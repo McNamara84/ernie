@@ -2494,6 +2494,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
+                    },
                     "409": {
                         "description": "The Inertia asset version has changed. Reload the URL in the X-Inertia-Location response header."
                     },
@@ -2561,6 +2564,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
                     },
                     "422": {
                         "description": "The query is missing or is outside the allowed length of 2 to 100 characters.",
@@ -2931,6 +2937,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
                     },
                     "422": {
                         "description": "One or more portal filter parameters are invalid.",
@@ -3511,6 +3520,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
+                    },
                     "422": {
                         "description": "One or more viewport or filter parameters are invalid.",
                         "content": {
@@ -3976,6 +3988,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
                     },
                     "404": {
                         "description": "The cluster no longer exists for the supplied viewport and filters.",
@@ -5516,6 +5531,24 @@
             }
         },
         "responses": {
+            "PortalMalformedQueryError": {
+                "description": "A query parameter is not valid UTF-8, for example `q=M%FCller` instead of `q=M%C3%BCller`. Clients without `Accept: application/json` receive an HTML page.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/MessageResponse"
+                        },
+                        "example": {
+                            "message": "The address contains characters that are not valid UTF-8. Encode all query parameters as UTF-8."
+                        }
+                    },
+                    "text/html": {
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "UnauthorizedError": {
                 "description": "Authentication failed. Either the API key is invalid/missing, or the server has no API key configured.",
                 "content": {
