@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { EditorDateInput } from '@/components/curation/fields/editor-date-input';
 import { createEditorCalendarDate, type EditorDateLocale } from '@/lib/editor-date';
@@ -42,6 +42,10 @@ function DateInputHarness({
 }
 
 describe('EditorDateInput', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it('commits an empty value when clearing the date with the keyboard', async () => {
         const user = userEvent.setup();
         const onValueChange = vi.fn();
@@ -201,6 +205,8 @@ describe('EditorDateInput', () => {
         { initial: '2020-09', locale: 'iso', expected: '1900-02-02' },
         { initial: '2020-09-24', locale: 'de', expected: '1900-02-02' },
     ] as const)('navigates without committing $locale input "$initial" until a day is selected', async ({ initial, locale, expected }) => {
+        // An empty field opens at the current month. In January, February would be in the future and could not be selected.
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 25) });
         const user = userEvent.setup();
         const onValueChange = vi.fn();
         render(<DateInputHarness initial={initial} locale={locale} onValueChange={onValueChange} />);
