@@ -418,7 +418,7 @@ export function PortalMap({
     const skipFilterUpdate = useRef(false);
     const requestExtent = useRef(!geoFilterEnabled);
     const knownTotalLocations = useRef<number | null>(null);
-    const filterKey = JSON.stringify({ ...filters, bounds: null });
+    const filterKey = JSON.stringify({ ...filters, bounds: null, sort: null });
     const boundsKey = portalBoundsKey(filters.bounds ?? PORTAL_WORLD_BOUNDS);
     const previousSearch = useRef({ filterKey, boundsKey });
     const compatibleMaxZoom = normalizePortalMapMaxZoom(maxZoom);

@@ -18,6 +18,10 @@
             {
                 "title": "FAIR assessments with F-UJI 4.1.1",
                 "description": "F-UJI 4.1.1 recognizes more controlled vocabularies, for example GCMD, so scores can differ from earlier assessments. If a page could not be loaded during an assessment, ERNIE repeats it."
+            },
+            {
+                "title": "Sort order and publication years in both portals",
+                "description": "Visitors of the DOI Search Portal and the IGSN Search Portal can sort the results by relevance, publication year, title or date added. After a text search, the best matches now come first. The new filter Publication Year shows only Resources from certain years. A copied link opens the same view."
             }
         ],
         "fixes": [
@@ -132,6 +136,10 @@
             {
                 "title": "Time filter in the search portals",
                 "description": "The time filter of the Data Portal and the IGSN Portal ignored periods from Spatial and Temporal Coverage. Select Coverage in the filter to find these entries, also for periods before 1900 or in the future."
+            },
+            {
+                "title": "Main title in the search portals",
+                "description": "If another title, for example a translation, was saved before the main title of a Resource, the result lists of both portals showed that title. They now always show the main title."
             },
             {
                 "title": "Links to result pages that no longer exist",

@@ -2368,6 +2368,28 @@
                         }
                     },
                     {
+                        "name": "publication_year_from",
+                        "in": "query",
+                        "description": "Inclusive first publication year. Can be used without publication_year_to. If it is later than publication_year_to, the publication year filter is ignored.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2015
+                        }
+                    },
+                    {
+                        "name": "publication_year_to",
+                        "in": "query",
+                        "description": "Inclusive last publication year. Can be used without publication_year_from.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2026
+                        }
+                    },
+                    {
                         "name": "topic",
                         "in": "query",
                         "description": "Curated science topic for the DOI portal. Unknown topic slugs return HTTP 422. The IGSN portal ignores this parameter.",
@@ -2384,6 +2406,15 @@
                             "type": "integer",
                             "minimum": 1,
                             "default": 1
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Order of the results. The default is relevance with a search text in q, and recent without one. Without a search text, relevance is treated as recent. Unknown values are ignored.",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["relevance", "recent", "year-desc", "year-asc", "title-asc", "title-desc"]
                         }
                     },
                     {
@@ -2618,7 +2649,7 @@
             "get": {
                 "tags": ["Portal"],
                 "summary": "Count records matching the public portal filters",
-                "description": "Returns the cached exact result total, final page, and semantic filter fingerprint for the public portal. Pagination is intentionally excluded from the fingerprint so the same count can be reused across result pages.",
+                "description": "Returns the cached exact result total, final page, and semantic filter fingerprint for the public portal. Pagination and the sort order are intentionally excluded from the fingerprint so the same count can be reused across result pages and orders.",
                 "operationId": "getPortalCount",
                 "security": [],
                 "parameters": [
@@ -2883,6 +2914,30 @@
                         "in": "query",
                         "required": false,
                         "description": "Inclusive last year of the optional temporal filter.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2026
+                        }
+                    },
+                    {
+                        "name": "publication_year_from",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive first publication year. Can be used without publication_year_to. If it is later than publication_year_to, the publication year filter is ignored.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2015
+                        }
+                    },
+                    {
+                        "name": "publication_year_to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive last publication year. Can be used without publication_year_from.",
                         "schema": {
                             "type": "integer",
                             "minimum": 1,
@@ -3470,6 +3525,30 @@
                         }
                     },
                     {
+                        "name": "publication_year_from",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive first publication year. Can be used without publication_year_to. HTTP 422 if it is later than publication_year_to.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2015
+                        }
+                    },
+                    {
+                        "name": "publication_year_to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive last publication year. Can be used without publication_year_from.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2026
+                        }
+                    },
+                    {
                         "name": "topic",
                         "in": "query",
                         "required": false,
@@ -3928,6 +4007,30 @@
                         "in": "query",
                         "required": false,
                         "description": "Inclusive last year of the optional temporal filter.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2026
+                        }
+                    },
+                    {
+                        "name": "publication_year_from",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive first publication year. Can be used without publication_year_to. HTTP 422 if it is later than publication_year_to.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2015
+                        }
+                    },
+                    {
+                        "name": "publication_year_to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive last publication year. Can be used without publication_year_from.",
                         "schema": {
                             "type": "integer",
                             "minimum": 1,

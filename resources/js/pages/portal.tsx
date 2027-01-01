@@ -33,6 +33,7 @@ export default function Portal({
     resources,
     pagination,
     filters: serverFilters,
+    sorting,
     thesaurusFacets = [],
     igsnFacets = null,
     temporalRange,
@@ -102,6 +103,8 @@ export default function Portal({
         setBounds,
         setMapFilterEnabled,
         setTemporal,
+        setPublicationYears,
+        setSort,
         clearFilters,
         clearTopic,
         hasActiveFilters,
@@ -116,6 +119,7 @@ export default function Portal({
     const [temporalFilterEnabled, setTemporalFilterEnabled] = useState(() => filters.temporal !== null);
     const [viewportSearch, setViewportSearch] = useState<string | null>(null);
     const [mapViewRevision, setMapViewRevision] = useState(0);
+    const [publicationYearFormRevision, setPublicationYearFormRevision] = useState(0);
     const [geoCount, setGeoCount] = useState(0);
     const viewportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -210,6 +214,8 @@ export default function Portal({
         setViewportSearch(null);
         if (geoFilterEnabled && filters.bounds === null) setMapViewRevision((revision) => revision + 1);
         setTemporalFilterEnabled(false);
+        // Also empty years that were entered but not applied.
+        setPublicationYearFormRevision((revision) => revision + 1);
         setSearchDraft('');
         clearFilters();
     }, [cancelViewportUpdate, clearFilters, filters.bounds, geoFilterEnabled]);
@@ -268,6 +274,8 @@ export default function Portal({
         geoFilterEnabled,
         onGeoFilterToggle: handleGeoFilterToggle,
         onBoundsChange: handleBoundsChange,
+        publicationYearFormRevision,
+        onPublicationYearsChange: setPublicationYears,
         temporalRange,
         temporalFilterEnabled,
         onTemporalFilterToggle: setTemporalFilterEnabled,
@@ -284,6 +292,8 @@ export default function Portal({
             pagination={resolvedPagination}
             onPageChange={handlePageChange}
             onPageSizeChange={handlePageSizeChange}
+            sorting={sorting}
+            onSortChange={setSort}
             isLoading={isRefreshing}
             hasActiveFilters={hasActiveFilters}
             onClearFilters={handleClearAllFilters}

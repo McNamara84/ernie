@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Portal from '@/pages/portal';
 import type { BasemapConfig } from '@/types/basemap';
-import type { PortalPageProps, PortalPagination } from '@/types/portal';
+import type { PortalPageProps, PortalPagination, PortalSort, PortalSorting } from '@/types/portal';
 
 const routerMock = vi.hoisted(() => ({ get: vi.fn(), on: vi.fn((_event: string, _callback: () => void) => vi.fn()) }));
 const usePageMock = vi.hoisted(() => vi.fn());
@@ -49,6 +49,8 @@ const clearFiltersMock = vi.fn();
 const setBoundsMock = vi.fn();
 const setMapFilterEnabledMock = vi.fn();
 const setTemporalMock = vi.fn();
+const setPublicationYearsMock = vi.fn();
+const setSortMock = vi.fn();
 const useNavigationStatusMock = vi.fn();
 
 vi.mock('@/hooks/use-portal-filters', () => ({
@@ -70,6 +72,8 @@ vi.mock('@/hooks/use-portal-filters', () => ({
         setBounds: setBoundsMock,
         setMapFilterEnabled: setMapFilterEnabledMock,
         setTemporal: setTemporalMock,
+        setPublicationYears: setPublicationYearsMock,
+        setSort: setSortMock,
         clearFilters: clearFiltersMock,
         hasActiveFilters: false,
     }),
@@ -93,6 +97,7 @@ vi.mock('@/components/portal/PortalFilters', () => ({
         temporalFilterEnabled,
         onTemporalFilterToggle,
         onTemporalChange,
+        onPublicationYearsChange,
         showResourceTypeFilter,
         igsnFacets,
         onSampleTypesChange,
@@ -113,6 +118,7 @@ vi.mock('@/components/portal/PortalFilters', () => ({
         temporalFilterEnabled?: boolean;
         onTemporalFilterToggle?: (enabled: boolean) => void;
         onTemporalChange?: (temporal: { dateType: string; yearFrom: number; yearTo: number } | null) => void;
+        onPublicationYearsChange: (years: { from: number | null; to: number | null } | null) => void;
         showResourceTypeFilter?: boolean;
         igsnFacets?: { sampleTypes: unknown[] } | null;
         onSampleTypesChange?: (values: string[]) => void;
@@ -136,6 +142,7 @@ vi.mock('@/components/portal/PortalFilters', () => ({
                     Keyword Change
                 </button>
             )}
+            <button onClick={() => onPublicationYearsChange({ from: 2020, to: null })}>Published since 2020</button>
             <button data-testid="clear-filters" onClick={onClearFilters}>
                 Clear
             </button>
@@ -227,6 +234,8 @@ vi.mock('@/components/portal/PortalResultList', () => ({
         pagination,
         onPageChange,
         onPageSizeChange,
+        sorting,
+        onSortChange,
         isLoading,
         onRetryCount,
     }: {
@@ -234,6 +243,8 @@ vi.mock('@/components/portal/PortalResultList', () => ({
         pagination: PortalPagination;
         onPageChange: (page: number) => void;
         onPageSizeChange: (perPage: number) => void;
+        sorting?: PortalSorting;
+        onSortChange: (sort: PortalSort) => void;
         isLoading?: boolean;
         onRetryCount?: () => void;
     }) => (
@@ -253,6 +264,7 @@ vi.mock('@/components/portal/PortalResultList', () => ({
                 Next
             </button>
             <button onClick={() => onPageSizeChange(100)}>Show 100 results per page</button>
+            <button onClick={() => onSortChange('title-asc')}>Sorted by {sorting?.active}</button>
         </div>
     ),
 }));
@@ -733,6 +745,16 @@ describe('Portal', () => {
         await user.click(nextButtons[0]);
 
         expect(routerMock.get).toHaveBeenCalledWith(expect.stringContaining('type%5B%5D=dataset'), { page: 2, per_page: 20 }, expect.any(Object));
+    });
+
+    it('passes the order and the publication years between the server and the filters', async () => {
+        const user = userEvent.setup();
+        render(<Portal {...defaultProps} sorting={{ active: 'year-desc', options: ['recent', 'year-desc', 'title-asc'] }} />);
+
+        await user.click(screen.getByRole('button', { name: 'Sorted by year-desc' }));
+        expect(setSortMock).toHaveBeenCalledExactlyOnceWith('title-asc');
+        await user.click(screen.getByRole('button', { name: 'Published since 2020' }));
+        expect(setPublicationYearsMock).toHaveBeenCalledExactlyOnceWith({ from: 2020, to: null });
     });
 
     it('visits the first page with the current filters and saves the scoped cookie after success', async () => {

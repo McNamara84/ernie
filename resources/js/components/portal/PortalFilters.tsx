@@ -1,10 +1,26 @@
-import { Calendar, ChevronLeft, ChevronRight, Database, Filter, FlaskConical, Gem, Globe, Layers3, Network, Shapes, Tag, X } from 'lucide-react';
+import {
+    BookOpen,
+    Calendar,
+    ChevronLeft,
+    ChevronRight,
+    Database,
+    Filter,
+    FlaskConical,
+    Gem,
+    Globe,
+    Layers3,
+    Network,
+    Shapes,
+    Tag,
+    X,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { PortalClassificationFilter } from '@/components/portal/PortalClassificationFilter';
 import { PortalCommunityFilter } from '@/components/portal/PortalCommunityFilter';
 import { PortalGeoFilter } from '@/components/portal/PortalGeoFilter';
 import { PortalMaterialFilter } from '@/components/portal/PortalMaterialFilter';
+import { PortalPublicationYearFilter } from '@/components/portal/PortalPublicationYearFilter';
 import { PortalResourceTypeFilter } from '@/components/portal/PortalResourceTypeFilter';
 import { PortalSearchInput } from '@/components/portal/PortalSearchInput';
 import { PortalTemporalFilter } from '@/components/portal/PortalTemporalFilter';
@@ -23,6 +39,7 @@ import type {
     PortalFilters as PortalFilterValues,
     PortalIgsnFacets,
     PortalThesaurusFacet,
+    PublicationYearRange,
     ResourceTypeFacet,
     TemporalFilterValue,
     TemporalRange,
@@ -57,6 +74,8 @@ interface PortalFiltersProps {
     geoFormRevision?: number;
     onGeoFilterToggle: (enabled: boolean) => void;
     onBoundsChange: (bounds: GeoBounds | null) => void;
+    publicationYearFormRevision?: number;
+    onPublicationYearsChange: (years: PublicationYearRange | null) => void;
     temporalRange: TemporalRange;
     temporalFilterEnabled: boolean;
     onTemporalFilterToggle: (enabled: boolean) => void;
@@ -73,6 +92,7 @@ type FilterSection =
     | 'classification'
     | 'geological-age'
     | 'geological-unit'
+    | 'publication-year'
     | 'temporal'
     | 'geographic'
     | 'resource-type'
@@ -115,6 +135,8 @@ export function PortalFilters({
     geoFormRevision,
     onGeoFilterToggle,
     onBoundsChange,
+    publicationYearFormRevision,
+    onPublicationYearsChange,
     temporalRange,
     temporalFilterEnabled,
     onTemporalFilterToggle,
@@ -133,6 +155,7 @@ export function PortalFilters({
         if (isIgsnPortal && (filters.classifications?.length ?? 0) > 0) active.push('classification');
         if (isIgsnPortal && (filters.geologicalAges?.length ?? 0) > 0) active.push('geological-age');
         if (isIgsnPortal && (filters.geologicalUnits?.length ?? 0) > 0) active.push('geological-unit');
+        if (filters.publicationYears) active.push('publication-year');
         if (temporalFilterEnabled) active.push('temporal');
         if (filters.bounds) active.push('geographic');
         if (!isIgsnPortal && (filters.type.length > 0 || filters.exclude_type)) active.push('resource-type');
@@ -145,6 +168,7 @@ export function PortalFilters({
         filters.geologicalAges?.length,
         filters.geologicalUnits?.length,
         filters.materials?.length,
+        filters.publicationYears,
         filters.sampleTypes?.length,
         filters.thesaurusKeywords,
         filters.type.length,
@@ -417,6 +441,23 @@ export function PortalFilters({
                             </AccordionContent>
                         </AccordionItem>
                     )}
+
+                    <AccordionItem value="publication-year">
+                        <AccordionTrigger className="items-center py-3 hover:no-underline">
+                            <span className="flex items-center gap-2">
+                                <BookOpen className="h-4 w-4" />
+                                Publication Year
+                            </span>
+                            <CountBadge count={filters.publicationYears ? 1 : 0} />
+                        </AccordionTrigger>
+                        <AccordionContent>
+                            <PortalPublicationYearFilter
+                                key={publicationYearFormRevision}
+                                years={filters.publicationYears ?? null}
+                                onChange={onPublicationYearsChange}
+                            />
+                        </AccordionContent>
+                    </AccordionItem>
 
                     <AccordionItem value="temporal">
                         <AccordionTrigger className="items-center py-3 hover:no-underline">

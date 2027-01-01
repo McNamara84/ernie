@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\PortalScope;
+use App\Enums\PortalSort;
 use App\Enums\ScienceTopic;
 use Illuminate\Http\Request;
 
@@ -18,7 +19,7 @@ final class PortalFilterService
 {
     public const PAGE_SIZE_COOKIE = 'portal_page_size';
 
-    /** Coverage periods can lie before 1900 or in the future, so every four-digit year is allowed. */
+    /** Coverage periods can lie before 1900 or in the future, so every year up to four digits is allowed. */
     public const int MIN_TEMPORAL_YEAR = 1;
 
     public const int MAX_TEMPORAL_YEAR = 9999;
@@ -49,6 +50,8 @@ final class PortalFilterService
      *     community: list<string>,
      *     bounds: array{north: float, south: float, east: float, west: float}|null,
      *     temporal: array{dateType: string, yearFrom: int, yearTo: int}|null,
+     *     publication_years: array{from: int|null, to: int|null}|null,
+     *     sort: string|null,
      *     page: int,
      *     per_page: int
      * }
@@ -83,6 +86,7 @@ final class PortalFilterService
         }
 
         $query = $request->query('q');
+        $sort = $request->query('sort');
 
         return [
             'portal_scope' => $scope?->value,
@@ -111,6 +115,8 @@ final class PortalFilterService
             'community' => $this->normalizeStringFilters($request->query('community', [])),
             'bounds' => $this->mapFilterEnabled($request) ? $this->parseBounds($request) : null,
             'temporal' => $this->parseTemporal($request, $temporalRange),
+            'publication_years' => $this->parsePublicationYears($request),
+            'sort' => is_string($sort) ? PortalSort::tryFrom($sort)?->value : null,
             'page' => min(self::MAX_PAGE, max(1, (int) $request->query('page', 1))),
             'per_page' => self::perPage($request),
         ];
@@ -152,6 +158,8 @@ final class PortalFilterService
             'mapFilterEnabled' => $mapFilterEnabled,
             'bounds' => $filters['bounds'],
             'temporal' => $filters['temporal'],
+            'publicationYears' => $filters['publication_years'],
+            'sort' => $filters['sort'],
         ];
     }
 
@@ -247,6 +255,33 @@ final class PortalFilterService
             'yearFrom' => $yearFrom,
             'yearTo' => $yearTo,
         ];
+    }
+
+    /**
+     * The publication year has its own parameters, because year_from and year_to
+     * belong to the time filter. One of the two years is enough.
+     *
+     * @return array{from: int|null, to: int|null}|null
+     */
+    private function parsePublicationYears(Request $request): ?array
+    {
+        $from = $this->parseYear($request->query('publication_year_from'));
+        $to = $this->parseYear($request->query('publication_year_to'));
+
+        if (($from === null && $to === null) || ($from !== null && $to !== null && $from > $to)) {
+            return null;
+        }
+
+        return ['from' => $from, 'to' => $to];
+    }
+
+    private function parseYear(mixed $value): ?int
+    {
+        $year = filter_var($value, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => self::MIN_TEMPORAL_YEAR, 'max_range' => self::MAX_TEMPORAL_YEAR],
+        ]);
+
+        return $year === false ? null : $year;
     }
 
     /**

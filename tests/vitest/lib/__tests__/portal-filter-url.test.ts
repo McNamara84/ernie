@@ -87,6 +87,33 @@ describe('portal filter URL builders', () => {
         expect(buildPortalCountUrl('?topic=scientific-drilling&topic[]=other', '/igsn-search', 20)).not.toContain('topic');
     });
 
+    it.each(['/doi-search', '/igsn-search'] as const)('keeps publication years and sort order in the link of %s', (path) => {
+        const selected = { ...filters, publicationYears: { from: 2019, to: 2024 }, sort: 'title-asc' as const };
+        const viewport = { north: 54, south: 50, east: 15, west: 11, width: 800, height: 600, zoom: 8 };
+        const list = new URL(buildPortalFilterUrl(selected, path, 2), 'https://ernie.test');
+        const count = new URL(buildPortalCountUrl(list.search, path, 20), 'https://ernie.test');
+        const map = new URL(buildPortalMapUrl(selected, viewport, true, path, 18), 'https://ernie.test');
+        const cluster = new URL(buildPortalMapClusterMembersUrl(selected, viewport, 'z8:1:1', 1, path), 'https://ernie.test');
+
+        for (const { searchParams } of [list, count, map, cluster]) {
+            expect(searchParams.get('publication_year_from')).toBe('2019');
+            expect(searchParams.get('publication_year_to')).toBe('2024');
+            // The time filter keeps its own parameters.
+            expect(searchParams.get('year_from')).toBe('2020');
+        }
+        expect(list.searchParams.get('sort')).toBe('title-asc');
+        // The map shows the same locations in every order and must not load them again.
+        expect(map.searchParams.has('sort')).toBe(false);
+        expect(cluster.searchParams.has('sort')).toBe(false);
+    });
+
+    it('omits publication years and sort order that were not chosen', () => {
+        const none = new URL(buildPortalFilterUrl({ ...filters, publicationYears: null, sort: null }), 'https://ernie.test').searchParams;
+        expect([none.has('publication_year_from'), none.has('publication_year_to'), none.has('sort')]).toEqual([false, false, false]);
+        const open = new URL(buildPortalFilterUrl({ ...filters, publicationYears: { from: 2020, to: null } }), 'https://ernie.test').searchParams;
+        expect([open.get('publication_year_from'), open.has('publication_year_to')]).toEqual(['2020', false]);
+    });
+
     it('serializes all list filters without empty defaults', () => {
         const url = new URL(buildPortalFilterUrl(filters), 'https://ernie.test');
 

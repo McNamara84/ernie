@@ -5,7 +5,7 @@ import { render, screen } from '@tests/vitest/utils/render';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PortalResultList } from '@/components/portal/PortalResultList';
-import type { PortalPagination, PortalResource } from '@/types/portal';
+import type { PortalPagination, PortalResource, PortalSort } from '@/types/portal';
 
 /**
  * Factory to create a mock PortalResource
@@ -52,6 +52,7 @@ describe('PortalResultList', () => {
         pagination: createMockPagination({ from: 1, to: 3, total: 3 }),
         onPageChange: vi.fn(),
         onPageSizeChange: vi.fn(),
+        onSortChange: vi.fn(),
         isLoading: false,
     };
 
@@ -81,6 +82,55 @@ describe('PortalResultList', () => {
             render(<PortalResultList {...defaultProps} isLoading />);
 
             expect(screen.getByRole('combobox', { name: 'Results per page' })).toBeDisabled();
+        });
+    });
+
+    describe('Sort Order', () => {
+        const sorting = {
+            active: 'relevance' as const,
+            options: ['relevance', 'recent', 'year-desc', 'year-asc', 'title-asc', 'title-desc'] as PortalSort[],
+        };
+
+        it('offers the orders of the server and reports the selected one', async () => {
+            const user = userEvent.setup();
+            const onSortChange = vi.fn();
+            render(<PortalResultList {...defaultProps} sorting={sorting} onSortChange={onSortChange} />);
+
+            const select = screen.getByRole('combobox', { name: 'Sort by' });
+            expect(select).toHaveTextContent('Relevance');
+            await user.click(select);
+            expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+                'Relevance',
+                'Recently added',
+                'Publication year (newest first)',
+                'Publication year (oldest first)',
+                'Title (A–Z)',
+                'Title (Z–A)',
+            ]);
+            await user.click(screen.getByRole('option', { name: 'Publication year (newest first)' }));
+            expect(onSortChange).toHaveBeenCalledExactlyOnceWith('year-desc');
+        });
+
+        it('stays available without results and is disabled while the page is navigating', () => {
+            const { rerender } = render(
+                <PortalResultList
+                    {...defaultProps}
+                    resources={[]}
+                    pagination={createMockPagination({ total: 0 })}
+                    sorting={{ active: 'recent', options: ['recent', 'year-desc'] }}
+                />,
+            );
+            expect(screen.getByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Recently added');
+
+            rerender(<PortalResultList {...defaultProps} sorting={sorting} isLoading />);
+            expect(screen.getByRole('combobox', { name: 'Sort by' })).toBeDisabled();
+        });
+
+        it('opens page history from before sorting existed without the selection', () => {
+            render(<PortalResultList {...defaultProps} />);
+
+            expect(screen.queryByRole('combobox', { name: 'Sort by' })).not.toBeInTheDocument();
+            expect(screen.getByRole('combobox', { name: 'Results per page' })).toBeInTheDocument();
         });
     });
 

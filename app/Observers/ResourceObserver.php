@@ -347,7 +347,7 @@ class ResourceObserver
             $areas[] = PortalCacheArea::COMMUNITY_FACETS;
         }
 
-        if ($currentScope === PortalScope::IGSN && $resource->wasChanged(['doi', 'community_id'])) {
+        if ($currentScope === PortalScope::IGSN && $resource->wasChanged(['doi', 'publication_year', 'community_id'])) {
             $areas[] = PortalCacheArea::IGSN_FACETS;
         }
 

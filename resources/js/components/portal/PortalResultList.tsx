@@ -10,7 +10,23 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatNumber } from '@/lib/format';
-import { PORTAL_PAGE_SIZES, type PortalBasePath, type PortalPagination, type PortalResource } from '@/types/portal';
+import {
+    PORTAL_PAGE_SIZES,
+    type PortalBasePath,
+    type PortalPagination,
+    type PortalResource,
+    type PortalSort,
+    type PortalSorting,
+} from '@/types/portal';
+
+const SORT_LABELS: Record<PortalSort, string> = {
+    relevance: 'Relevance',
+    recent: 'Recently added',
+    'year-desc': 'Publication year (newest first)',
+    'year-asc': 'Publication year (oldest first)',
+    'title-asc': 'Title (A–Z)',
+    'title-desc': 'Title (Z–A)',
+};
 
 interface PortalResultListProps {
     basePath: PortalBasePath;
@@ -18,6 +34,8 @@ interface PortalResultListProps {
     pagination: PortalPagination;
     onPageChange: (page: number) => void;
     onPageSizeChange: (perPage: number) => void;
+    sorting?: PortalSorting;
+    onSortChange: (sort: PortalSort) => void;
     isLoading?: boolean;
     hasActiveFilters?: boolean;
     onClearFilters?: () => void;
@@ -33,17 +51,20 @@ export function PortalResultList({
     pagination,
     onPageChange,
     onPageSizeChange,
+    sorting,
+    onSortChange,
     isLoading = false,
     hasActiveFilters = false,
     onClearFilters,
     onRetryCount,
 }: PortalResultListProps) {
     const { current_page, last_page, per_page, from, to, total, has_more, count_status } = pagination;
+    const sortId = useId();
     const pageSizeId = useId();
     const resultsHeader = (
         <div className="@container flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-2">
             {/* A narrow list gives the text its own row. Otherwise the results move when the total replaces the longer interim text. */}
-            <p className="w-full text-sm text-muted-foreground @lg:w-auto" aria-live="polite">
+            <p className="w-full text-sm text-muted-foreground @3xl:w-auto" aria-live="polite">
                 {total === 0
                     ? '0 results'
                     : `Showing ${from}-${to}${
@@ -54,7 +75,27 @@ export function PortalResultList({
                               : ` of ${formatNumber(total)} results`
                       }`}
             </p>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {sorting && (
+                    // On a narrow phone with a wide font, the label moves above the select.
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <Label htmlFor={sortId} className="text-xs whitespace-nowrap text-muted-foreground">
+                            Sort by
+                        </Label>
+                        <Select value={sorting.active} onValueChange={(sort) => onSortChange(sort as PortalSort)} disabled={isLoading}>
+                            <SelectTrigger id={sortId} size="sm" className="w-auto">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent position="popper" align="start">
+                                {sorting.options.map((sort) => (
+                                    <SelectItem key={sort} value={sort}>
+                                        {SORT_LABELS[sort]}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                )}
                 <div className="flex items-center gap-2">
                     <Label htmlFor={pageSizeId} className="text-xs whitespace-nowrap text-muted-foreground">
                         Results per page

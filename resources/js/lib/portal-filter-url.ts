@@ -31,6 +31,8 @@ function buildPortalMapParams(filters: PortalFilters, viewport: PortalMapViewpor
     const queryString = filterUrl.includes('?') ? filterUrl.slice(filterUrl.indexOf('?') + 1) : '';
     const params = new URLSearchParams(queryString);
 
+    // The map shows the same locations in every order, so a new order must not load it again.
+    params.delete('sort');
     params.set('viewport[north]', viewport.north.toFixed(6));
     params.set('viewport[south]', viewport.south.toFixed(6));
     params.set('viewport[east]', viewport.east.toFixed(6));
@@ -127,6 +129,18 @@ export function buildPortalFilterUrl(
         params.set('date_type', filters.temporal.dateType);
         params.set('year_from', String(filters.temporal.yearFrom));
         params.set('year_to', String(filters.temporal.yearTo));
+    }
+
+    if (filters.publicationYears?.from != null) {
+        params.set('publication_year_from', String(filters.publicationYears.from));
+    }
+
+    if (filters.publicationYears?.to != null) {
+        params.set('publication_year_to', String(filters.publicationYears.to));
+    }
+
+    if (filters.sort) {
+        params.set('sort', filters.sort);
     }
 
     if (page !== null && page > 1) {

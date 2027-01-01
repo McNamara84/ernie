@@ -1705,10 +1705,20 @@ describe('Docs page', () => {
 
                 return (
                     text.includes('Filter groups without an active URL filter start collapsed') &&
-                    text.includes('Community, Resource Type, Location, Thesaurus Keywords, and Time') &&
-                    text.includes('Community, Sample Type, Material, Classification, Geological Age, Geological Unit, Location, and Time') &&
+                    text.includes('Community, Resource Type, Location, Thesaurus Keywords, Publication Year, and Time') &&
+                    text.includes(
+                        'Community, Sample Type, Material, Classification, Geological Age, Geological Unit, Location, Publication Year, and Time',
+                    ) &&
                     text.includes('every group containing an active filter opens automatically')
                 );
+            }),
+        ).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Sorting Results', level: 4 })).toBeInTheDocument();
+        expect(
+            screen.getByText((_, element) => {
+                if (element?.tagName !== 'LI') return false;
+
+                return element.textContent?.replace(/\s+/g, ' ').includes('Relevance is available after you enter a search text') ?? false;
             }),
         ).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Responsive Filters and Views', level: 4 })).toBeInTheDocument();
