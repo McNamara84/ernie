@@ -373,7 +373,7 @@ describe('Resources overview', () => {
 
             expect(screen.getByRole('columnheader', { name: /first saved.*updated/i })).toBeInTheDocument();
             expect(screen.queryByRole('columnheader', { name: /created/i })).not.toBeInTheDocument();
-            expect(screen.getByLabelText(/^First saved date: .*2024.*\. Updated date: .*2024/)).toBeInTheDocument();
+            expect(screen.getByLabelText(/^First saved date: 2024-03-10\. Updated date: 2024-09-25/)).toBeInTheDocument();
         });
 
         it('formats personal and institutional authors', async () => {

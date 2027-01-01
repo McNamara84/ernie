@@ -58,7 +58,7 @@ describe('News management', () => {
     it('distinguishes the temporary display from the underlying regular selection', () => {
         serverProps.currently_displayed = { id: 4, title: 'Upcoming downtime', html: '<p>Downtime.</p>' };
         render(<ManageNews {...serverProps} />);
-        expect(screen.getByText(/temporary announcement currently replaces it until/)).toHaveTextContent('15 Jul 2030, 13:00');
+        expect(screen.getByText(/temporary announcement currently replaces it until/)).toHaveTextContent('2030-07-15 13:00');
         expect(screen.getByRole('article', { name: 'Upcoming downtime' })).toBeVisible();
     });
 
@@ -75,10 +75,10 @@ describe('News management', () => {
         render(<ManageNews {...serverProps} />);
 
         const cells = row('Maintenance').getAllByRole('cell');
-        expect(cells[2]).toHaveTextContent('27 Oct 2030, 02:30 GMT+02:00');
-        expect(cells[2]).toHaveTextContent('to 27 Oct 2030, 02:30 GMT+01:00');
-        expect(cells[3]).toHaveTextContent('27 Oct 2030, 02:30 GMT+01:00');
-        expect(screen.getByText(/temporary announcement currently replaces it until/)).toHaveTextContent('27 Oct 2030, 02:30 GMT+01:00');
+        expect(cells[2]).toHaveTextContent('2030-10-27 02:30 GMT+02:00');
+        expect(cells[2]).toHaveTextContent('to 2030-10-27 02:30 GMT+01:00');
+        expect(cells[3]).toHaveTextContent('2030-10-27 02:30 GMT+01:00');
+        expect(screen.getByText(/temporary announcement currently replaces it until/)).toHaveTextContent('2030-10-27 02:30 GMT+01:00');
     });
 
     it('creates a draft without publishing it and reloads the returned record', async () => {

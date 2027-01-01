@@ -2,6 +2,7 @@ import { Globe2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 
+import { formatMapCoordinate } from './coordinate-points';
 import CoordinateInputs from './CoordinateInputs';
 import MapPicker from './MapPicker';
 import type { CoordinateBounds, SpatialTemporalCoverageEntry } from './types';
@@ -16,18 +17,18 @@ interface BoxFormProps {
 export default function BoxForm({ entry, apiKey, onChange, onBatchChange }: BoxFormProps) {
     const handleGlobalCoverageClick = () => {
         onBatchChange({
-            latMin: '-90.000000',
-            latMax: '90.000000',
-            lonMin: '-180.000000',
-            lonMax: '180.000000',
+            latMin: '-90',
+            latMax: '90',
+            lonMin: '-180',
+            lonMax: '180',
         });
     };
 
     const handleRectangleSelected = (bounds: CoordinateBounds) => {
-        const latMinStr = bounds.south.toFixed(6);
-        const latMaxStr = bounds.north.toFixed(6);
-        const lonMinStr = bounds.west.toFixed(6);
-        const lonMaxStr = bounds.east.toFixed(6);
+        const latMinStr = formatMapCoordinate(bounds.south);
+        const latMaxStr = formatMapCoordinate(bounds.north);
+        const lonMinStr = formatMapCoordinate(bounds.west);
+        const lonMaxStr = formatMapCoordinate(bounds.east);
 
         console.log('Rectangle selected:', {
             latMin: latMinStr,

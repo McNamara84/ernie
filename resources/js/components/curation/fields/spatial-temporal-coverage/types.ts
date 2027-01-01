@@ -23,8 +23,8 @@ export interface SpatialTemporalCoverageEntry {
     // Spatial Information (Point/Box)
     latMin: string; // Optional; required with lonMin when a point/box is entered
     lonMin: string; // Optional; required with latMin when a point/box is entered
-    latMax: string; // Optional (only for box), -90 to +90, max 6 decimals
-    lonMax: string; // Optional (only for box), -180 to +180, max 6 decimals
+    latMax: string; // Optional (only for box), -90 to +90, max 8 decimals
+    lonMax: string; // Optional (only for box), -180 to +180, max 8 decimals
 
     // Spatial Information (Polygon/Line)
     polygonPoints?: PolygonPoint[]; // Optional (for polygon min 3, for line min 2)

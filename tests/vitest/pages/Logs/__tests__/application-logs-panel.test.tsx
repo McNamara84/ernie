@@ -29,6 +29,12 @@ const props: ApplicationLogsPanelProps = {
 const deleteCallbacks = () => vi.mocked(router.delete).mock.lastCall?.[1] as unknown as VisitCallbacks;
 
 describe('ApplicationLogsPanel', () => {
+    it('names the time zone of the timestamps', () => {
+        render(<ApplicationLogsPanel {...props} />);
+
+        expect(screen.getByRole('columnheader', { name: 'Timestamp (UTC)' })).toBeInTheDocument();
+    });
+
     it('reports whether a log entry was deleted', async () => {
         const user = userEvent.setup();
         render(<ApplicationLogsPanel {...props} logs={[{ ...entry, entry_id: 'entry-1' }]} />);

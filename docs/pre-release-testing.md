@@ -434,8 +434,11 @@ Run as curator using a new test resource.
       buttons respond without visible JavaScript errors.
 
 - [ ] The global application footer stays hidden while an existing Resource is
-      loading and in the ready Data Editor. The floating editor actions remain
-      fully usable, while `Changelog` remains available from the sidebar.
+      loading and in the ready Data Editor. The editor action bar remains fully
+      usable, while `Changelog` remains available from the sidebar.
+
+- [ ] In a Resource with several contributors, the action bar covers no field or
+      button. Pressing Tab through the form keeps every focused field above it.
 
 - [ ] Required fields are clearly identified; saving is prevented while required
       data is incomplete and the messages lead to the affected fields.
@@ -451,7 +454,11 @@ Run as curator using a new test resource.
 
 - [ ] An unpublished record shows exactly `Save Draft`, `Validate`, `Publish DOI and landing page`,
       and `Preview LP`; a published record shows exactly `Update DataCite metadata` and
-      `Show LP`.
+      `Show LP`. While a resource is in Review, `Save Draft` is called `Save Changes`.
+
+- [ ] A resource in Review stays in Review after `Save Changes`, `Validate` and
+      `Preview LP`. Turning off `Resource in review` in landing page setup sets it
+      to Draft, also with a DOI, and `Validate` keeps that Draft.
 
 - [ ] `Validate` saves complete required data locally, keeps the editor open, and
       does not send a DataCite request.
@@ -547,6 +554,10 @@ verify them after reopening:
 
 - [ ] `Resources` loads the table or list, counts, and status indicators without a
       persistent spinner.
+
+- [ ] With the browser language set to German, dates appear as `2026-12-25`, times as
+      `10:54`, and numbers as `5,669` in `/resources`, `/tracking`, `/users`, and the
+      Data Editor Settings. Date fields drawn by the browser itself are an exception.
 
 - [ ] Search finds the current `MANUAL-TEST` resource by title and identifier; a
       search with no match shows a meaningful empty state.
@@ -674,6 +685,20 @@ verify them after reopening:
 - [ ] Visible filters for community, resource type, keyword, thesaurus, time,
       and geography work individually and in combination.
 
+- [ ] In both DOI and IGSN portals, enter a range under `Publication Year`, then
+      only one of the two years. The list, result count, map, and the counts of
+      the IGSN filters show only records from these years. A reversed range
+      shows a message below the fields and does not search.
+
+- [ ] In both portals, choose every order under `Sort by`. The list opens on its
+      first page in the chosen order, and the map does not load again. After a
+      search for a title, a sample name, or a DOI, the best match comes first
+      with `Relevance`. `Relevance` is not offered without a search text.
+
+- [ ] Copy the link of a sorted list with a range of publication years into a
+      private window: it shows the same records in the same order. `Clear all
+      filters` removes the years and keeps the order.
+
 - [ ] In both DOI and IGSN portals, opening `Community` once displays the
       alphabetically ordered checkbox list and resource counts directly. Verify
       its inline search, multiple selection, and removable selection chips on a
@@ -685,6 +710,16 @@ verify them after reopening:
 
 - [ ] List and map interactions refer to the same resource; clusters and markers
       respond plausibly.
+
+- [ ] If results have no position or cover the whole globe, a note on the map
+      names their number, for example `17 of 19 results have no position or cover
+      the whole globe`. The note follows the filters, does not change when you only
+      move the map with `Filter by map area` off, and does not cover the legend or
+      the map attribution on a narrow mobile viewport.
+
+- [ ] A single Resource with a bounding box, polygon, or line has a normal marker
+      at every zoom level, never a circle with the number 1. Its popup opens the
+      intended record, and the outline appears in addition when you zoom in.
 
 - [ ] Repeatedly clicking the same cluster increases the map zoom on every click
       until the maximum is reached; large boxes or polygons must not send the map
@@ -914,6 +949,11 @@ Modify only purpose-created `MANUAL-TEST` users.
       columns and `Hidden cards` by drag and drop. Hide and both Show actions also
       work by keyboard, persist after saving and reopening, and Version Notice can
       move left or right but cannot be hidden.
+
+- [ ] In a cloned IGSN template, turning off `Show N/A for missing values` under
+      `Metadata fields` removes fields without a value, and cards without any
+      value, from the preview and from an already published landing page. Turning
+      it on again restores N/A. `Templates IGSN` does not offer the switch.
 
 - [ ] A custom IGSN template that existed before the migration retains its
       visible cards and relative order. Map follows its former combined Location

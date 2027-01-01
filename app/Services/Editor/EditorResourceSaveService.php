@@ -45,6 +45,7 @@ final readonly class EditorResourceSaveService
 
         return $this->persist($data, $user, function () use ($data, $user): array {
             $before = $user === null ? [] : $this->activitySnapshot($data);
+            $inReview = $this->isInReview($data);
             [$resource, $isUpdate, $changes] = $this->storageService->storePrepared(
                 $data,
                 $user?->id,
@@ -63,6 +64,9 @@ final readonly class EditorResourceSaveService
             if ($resource->workflow_status_override === ResourceWorkflowStatus::DRAFT) {
                 $resource->workflow_status_override = null;
                 $resource->save();
+            }
+            if ($inReview) {
+                $this->keepInReview($resource);
             }
 
             $this->logSave($resource, $user, $before, $isUpdate);
@@ -86,13 +90,16 @@ final readonly class EditorResourceSaveService
 
             $autosave = $intent === EditorDraftSaveIntent::AUTOSAVE;
             $before = $user === null ? [] : $this->activitySnapshot($data, $autosave);
+            $inReview = $this->isInReview($data);
             [$resource, $isUpdate, $changes] = $this->storageService->storePrepared(
                 $data,
                 $user?->id,
                 doiChangeActor: $user,
             );
 
-            if ($intent === EditorDraftSaveIntent::SAVE_DRAFT) {
+            if ($inReview) {
+                $this->keepInReview($resource);
+            } elseif ($intent === EditorDraftSaveIntent::SAVE_DRAFT) {
                 $page = $resource->landingPage;
                 if ($page?->manual_review) {
                     $page->manual_review = false;
@@ -107,6 +114,32 @@ final readonly class EditorResourceSaveService
 
             return [$this->loadStatusRelations($resource), $isUpdate, $changes];
         });
+    }
+
+    /**
+     * Review marks finished work, so only the switch in landing page setup ends it.
+     * A review that waits for a missing required field counts as well.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function isInReview(array $data): bool
+    {
+        $resource = empty($data['resourceId']) ? null : Resource::query()->find((int) $data['resourceId']);
+        if ($resource === null || $resource->isIgsn()) {
+            return false;
+        }
+
+        return $resource->landingPage?->manual_review || $this->loadStatusRelations($resource)->publicStatus() === 'review';
+    }
+
+    /** Remember a review that only followed from the saved metadata, such as the DOI, before this save changed it. */
+    private function keepInReview(Resource $resource): void
+    {
+        $page = $resource->landingPage;
+        if ($page !== null && ! $page->manual_review && $this->loadStatusRelations($resource)->publicStatus() !== 'review') {
+            $page->manual_review = true;
+            $page->save();
+        }
     }
 
     /** @param array<string, mixed> $data */

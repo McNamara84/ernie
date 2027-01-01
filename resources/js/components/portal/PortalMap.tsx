@@ -12,6 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePortalMapClusterMembers } from '@/hooks/use-portal-map-cluster-members';
 import { usePortalMapData } from '@/hooks/use-portal-map-data';
+import { formatNumber } from '@/lib/format';
 import { PORTAL_WORLD_BOUNDS, portalBoundsKey } from '@/lib/portal-map-bounds';
 import { formatAuthorsShort, getMaterialCategoryStyle, getMaterialDisplayLabel, getPresentationShapePathOptions } from '@/lib/portal-map-config';
 import { normalizeLongitude, unwrapLongitudeBounds, unwrapPathLongitudes } from '@/lib/portal-map-longitude';
@@ -367,6 +368,22 @@ function ResourceShapes({ features }: { features: PortalMapFeature[] }) {
     });
 }
 
+/** Explain why the search can have more results than the map has locations. */
+function ResultsWithoutPosition({ total = 0, withoutPosition = 0 }: { total?: number; withoutPosition?: number }) {
+    if (withoutPosition === 0) return null;
+
+    const results = `${formatNumber(withoutPosition)} of ${formatNumber(total)} ${total === 1 ? 'result' : 'results'}`;
+
+    return (
+        <p
+            data-testid="portal-map-without-position"
+            className="max-w-xs min-w-0 rounded-lg border bg-background/90 px-3 py-2 text-xs shadow-md backdrop-blur-sm"
+        >
+            {results} {withoutPosition === 1 ? 'has no position or covers' : 'have no position or cover'} the whole globe
+        </p>
+    );
+}
+
 function sameViewport(first: PortalMapViewport, second: PortalMapViewport): boolean {
     return (
         first.zoom === second.zoom &&
@@ -401,7 +418,7 @@ export function PortalMap({
     const skipFilterUpdate = useRef(false);
     const requestExtent = useRef(!geoFilterEnabled);
     const knownTotalLocations = useRef<number | null>(null);
-    const filterKey = JSON.stringify({ ...filters, bounds: null });
+    const filterKey = JSON.stringify({ ...filters, bounds: null, sort: null });
     const boundsKey = portalBoundsKey(filters.bounds ?? PORTAL_WORLD_BOUNDS);
     const previousSearch = useRef({ filterKey, boundsKey });
     const compatibleMaxZoom = normalizePortalMapMaxZoom(maxZoom);
@@ -500,7 +517,11 @@ export function PortalMap({
                 <ResourceShapes features={features} />
             </MapContainer>
 
-            <PortalMapLegend features={features} />
+            {/* Stay above the map attribution, which needs two lines on a narrow map. */}
+            <div className="pointer-events-none absolute inset-x-4 bottom-10 z-1000 flex items-end gap-2">
+                <ResultsWithoutPosition total={mapQuery.data?.meta.totalResources} withoutPosition={mapQuery.data?.meta.resourcesWithoutPosition} />
+                <PortalMapLegend features={features} />
+            </div>
 
             {expandedCluster && (
                 <ClusterMembersPanel
@@ -559,7 +580,7 @@ export function PortalMap({
         </div>
     );
 
-    const headerCount = useMemo(() => `(${locationCount.toLocaleString()} ${locationCount === 1 ? 'location' : 'locations'})`, [locationCount]);
+    const headerCount = useMemo(() => `(${formatNumber(locationCount)} ${locationCount === 1 ? 'location' : 'locations'})`, [locationCount]);
 
     return (
         <div className={cn('flex h-full flex-col', className)} data-testid="portal-map-container">

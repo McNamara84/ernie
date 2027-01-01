@@ -63,6 +63,13 @@ describe('EditorDataCiteConfirmationDialog', () => {
         expect(onConfirm).toHaveBeenCalledWith({ action: 'register', prefix: '10.83279', force: false, submittingAction: 'submit' });
     });
 
+    it('labels the title in a way that fits every resource type', async () => {
+        await render(<EditorDataCiteConfirmationDialog {...defaultProps} title="Seismic processing toolbox" />);
+
+        expect(screen.getByText('Seismic processing toolbox').closest('[role="alert"]')).toHaveTextContent('ResourceSeismic processing toolbox');
+        expect(screen.queryByText('Dataset')).not.toBeInTheDocument();
+    });
+
     it('explains that an update changes the existing DOI and a local save may remain on failure', async () => {
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} action="update" doi="10.5880/existing" />);
         expect(screen.getByText(/Visibility stays unchanged. Local changes remain saved if the transfer fails/i)).toBeInTheDocument();

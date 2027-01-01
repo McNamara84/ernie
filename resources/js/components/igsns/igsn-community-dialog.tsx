@@ -10,6 +10,7 @@ import { LoadingButton } from '@/components/ui/loading-button';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { IgsnListRow } from '@/hooks/use-igsn-hierarchy';
 import { apiRequest } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 
 interface CommunityOption {
@@ -81,8 +82,8 @@ export function IgsnCommunityDialog({ igsns, igsnCommunities, onClose, onAssigne
                 <DialogHeader>
                     <DialogTitle>Assign community</DialogTitle>
                     <DialogDescription>
-                        Choose the community for {single ? (single.igsn ?? single.title) : `the ${igsns.length} selected IGSNs`}. An IGSN belongs to
-                        one community only.
+                        Choose the community for {single ? (single.igsn ?? single.title) : `the ${formatNumber(igsns.length)} selected IGSNs`}. An
+                        IGSN belongs to one community only.
                     </DialogDescription>
                 </DialogHeader>
                 <form className="min-w-0 space-y-4" onSubmit={submit}>
@@ -123,7 +124,7 @@ export function IgsnCommunityDialog({ igsns, igsnCommunities, onClose, onAssigne
                         <p role="status" className="text-sm text-muted-foreground">
                             {single
                                 ? `This replaces the current community${currentName ? ` ${currentName}` : ''}.`
-                                : `${moved} of ${igsns.length} IGSNs already ${moved === 1 ? 'belongs' : 'belong'} to another community. This replaces it.`}
+                                : `${formatNumber(moved)} of ${formatNumber(igsns.length)} IGSNs already ${moved === 1 ? 'belongs' : 'belong'} to another community. This replaces it.`}
                         </p>
                     )}
                     {communitiesQuery.isError && !communitiesQuery.isFetching && (

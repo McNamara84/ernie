@@ -214,6 +214,28 @@ describe('updated', function () {
         $this->observer->updated($resource);
     });
 
+    it('invalidates query-filtered IGSN facets when the publication year of a published sample changes', function () {
+        $resource = Resource::factory()->create(['publication_year' => 2024]);
+        Resource::withoutEvents(function () use ($resource): void {
+            $resource->publication_year = 2025;
+            $resource->save();
+        });
+
+        $this->cacheService->shouldReceive('invalidateResourceCache')->once()->with($resource->id);
+        $this->cacheInvalidationService->shouldReceive('isPublished')->once()->with($resource)->andReturn(true);
+        $this->cacheInvalidationService->shouldReceive('scopeForResource')->once()->andReturn(PortalScope::IGSN);
+        $this->cacheInvalidationService->shouldReceive('schedule')->once()->with([PortalScope::IGSN], [
+            PortalCacheArea::PAGE,
+            PortalCacheArea::COUNT,
+            PortalCacheArea::MAP_PAYLOAD,
+            PortalCacheArea::MAP_EXTENT,
+            PortalCacheArea::TEMPORAL_RANGE,
+            PortalCacheArea::IGSN_FACETS,
+        ]);
+
+        $this->observer->updated($resource);
+    });
+
     it('invalidates query-filtered IGSN facets when a published sample community changes', function () {
         $oldCommunity = Community::factory()->create();
         $newCommunity = Community::factory()->create();

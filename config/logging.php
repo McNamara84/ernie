@@ -75,6 +75,17 @@ return [
             'permission' => 0664,
         ],
 
+        // Technical entries of IGSN CSV imports. A large import writes dozens of them,
+        // so they stay out of the application log and the /logs page.
+        'igsn_imports' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/igsn-imports.log'),
+            'level' => 'info',
+            'days' => env('LOG_DAILY_DAYS', 31),
+            'replace_placeholders' => true,
+            'permission' => 0664,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

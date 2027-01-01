@@ -24,10 +24,11 @@ use App\Models\User;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteXmlExporter;
 use App\Services\Editor\EditorDataTransformer;
+use App\Services\Editor\EditorResourceSaveService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 
-covers(ResourceController::class);
+covers(ResourceController::class, EditorResourceSaveService::class);
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -612,21 +613,81 @@ describe('Draft save', function () {
         EditorDraftSaveIntent::LANDING_PAGE_PREVIEW,
     ]);
 
-    it('clears manual review only when explicitly saving as draft', function (EditorDraftSaveIntent $intent) {
-        $resource = Resource::factory()->create(['doi' => null, 'created_by_user_id' => $this->user->id]);
-        $page = LandingPage::factory()->for($resource)->draft()->create(['manual_review' => true]);
+    it('keeps review on every editor save', function (string $endpoint, ?EditorDraftSaveIntent $intent, string $source) {
+        $payload = ($this->validEditorPayload)(['doi' => $source === 'doi' ? '10.5880/editor.stays-in-review' : null]);
+        $id = $this->actingAs($this->user)->postJson('/editor/resources', $payload)->assertCreated()->json('resource.id');
+        $resource = Resource::query()->findOrFail($id);
+        $page = LandingPage::factory()->for($resource)->draft()->create(['manual_review' => $source === 'switch']);
+        if ($source === 'legacy') {
+            $resource->update(['workflow_status_override' => ResourceWorkflowStatus::REVIEW, 'force_review_status' => true]);
+        }
 
-        $response = $this->actingAs($this->user)->postJson('/editor/resources/draft', [
-            'intent' => $intent->value,
-            'resourceId' => $resource->id,
-            'titles' => [['title' => 'Review metadata', 'titleType' => 'main-title']],
+        $this->postJson($endpoint, [
+            ...$payload,
+            ...($intent === null ? [] : ['intent' => $intent->value]),
+            'resourceId' => $id,
+            'titles' => [['title' => 'Changed during review', 'titleType' => 'main-title']],
+        ])->assertOk()->assertJsonPath('resource.publicStatus', 'review');
+
+        $fresh = $resource->fresh(['landingPage', 'titles.titleType', 'creators', 'rights', 'descriptions.descriptionType', 'dates.dateType']);
+        expect($fresh->publicStatus())->toBe('review')
+            ->and($fresh->workflow_status_override)->toBe($source === 'legacy' ? ResourceWorkflowStatus::REVIEW : null)
+            ->and($page->fresh()->manual_review)->toBe($source === 'switch');
+    })->with([
+        'Save Draft' => ['/editor/resources/draft', EditorDraftSaveIntent::SAVE_DRAFT],
+        'autosave' => ['/editor/resources/draft', EditorDraftSaveIntent::AUTOSAVE],
+        'Preview LP' => ['/editor/resources/draft', EditorDraftSaveIntent::LANDING_PAGE_PREVIEW],
+        'Validate' => ['/editor/resources', null],
+    ])->with(['switch', 'doi', 'legacy']);
+
+    it('returns to review after a required field was missing for some time', function (string $source) {
+        $payload = ($this->validEditorPayload)(['doi' => $source === 'doi' ? '10.5880/editor.back-in-review' : null]);
+        $id = $this->actingAs($this->user)->postJson('/editor/resources', $payload)->assertCreated()->json('resource.id');
+        LandingPage::factory()->for(Resource::query()->findOrFail($id))->draft()->create(['manual_review' => $source === 'switch']);
+        $save = fn (EditorDraftSaveIntent $intent, array $changes = []) => $this->postJson('/editor/resources/draft', [
+            ...$payload, ...$changes, 'resourceId' => $id, 'intent' => $intent->value,
         ])->assertOk();
 
-        expect($page->fresh()->manual_review)->toBe($intent !== EditorDraftSaveIntent::SAVE_DRAFT);
-        if ($intent === EditorDraftSaveIntent::SAVE_DRAFT) {
-            $response->assertJsonPath('resource.publicStatus', 'draft');
+        $save(EditorDraftSaveIntent::AUTOSAVE, ['licenses' => []])->assertJsonPath('resource.publicStatus', 'draft');
+        $save(EditorDraftSaveIntent::SAVE_DRAFT, ['licenses' => []])->assertJsonPath('resource.publicStatus', 'draft');
+        $save(EditorDraftSaveIntent::SAVE_DRAFT)->assertJsonPath('resource.publicStatus', 'review')
+            ->assertJsonPath('message', 'Changes saved. The resource stays in Review.');
+    })->with(['switch', 'doi']);
+
+    it('keeps review when a validated save removes the DOI', function () {
+        $payload = ($this->validEditorPayload)(['doi' => '10.5880/editor.removed-doi']);
+        $id = $this->actingAs(User::factory()->admin()->create())->postJson('/editor/resources', $payload)->assertCreated()->json('resource.id');
+        LandingPage::factory()->for(Resource::query()->findOrFail($id))->draft()->create();
+
+        $this->postJson('/editor/resources', [...$payload, 'doi' => null, 'resourceId' => $id])
+            ->assertOk()->assertJsonPath('resource.publicStatus', 'review');
+    });
+
+    it('keeps a draft set with the switch on every editor save', function () {
+        $payload = ($this->validEditorPayload)(['doi' => '10.5880/editor.manual-draft']);
+        $id = $this->actingAs($this->user)->postJson('/editor/resources', $payload)->assertCreated()->json('resource.id');
+        $page = LandingPage::factory()->for(Resource::query()->findOrFail($id))->draft()->create(['manual_draft' => true]);
+
+        foreach (EditorDraftSaveIntent::cases() as $intent) {
+            $this->postJson('/editor/resources/draft', [...$payload, 'resourceId' => $id, 'intent' => $intent->value])
+                ->assertOk()->assertJsonPath('resource.publicStatus', 'draft');
         }
-    })->with(EditorDraftSaveIntent::cases());
+        $this->postJson('/editor/resources', [...$payload, 'resourceId' => $id])
+            ->assertOk()->assertJsonPath('resource.publicStatus', 'draft');
+        expect($page->fresh()->manual_draft)->toBeTrue()->and($page->fresh()->manual_review)->toBeFalse();
+    });
+
+    it('sets draft with Save Draft outside review and lifts it with Validate', function () {
+        $payload = ($this->validEditorPayload)();
+        $id = $this->actingAs($this->user)->postJson('/editor/resources', $payload)
+            ->assertCreated()->assertJsonPath('resource.publicStatus', 'curation')->json('resource.id');
+        LandingPage::factory()->for(Resource::query()->findOrFail($id))->draft()->create();
+
+        $this->postJson('/editor/resources/draft', [...$payload, 'resourceId' => $id, 'intent' => EditorDraftSaveIntent::SAVE_DRAFT->value])
+            ->assertOk()->assertJsonPath('resource.publicStatus', 'draft')->assertJsonPath('message', 'Draft updated successfully.');
+        $this->postJson('/editor/resources', [...$payload, 'resourceId' => $id])
+            ->assertOk()->assertJsonPath('resource.publicStatus', 'curation');
+    });
 
     it('rejects an explicit draft transition for a published resource', function () {
         $resource = Resource::factory()->create(['created_by_user_id' => $this->user->id]);

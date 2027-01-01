@@ -31,7 +31,31 @@ fi
 # GitHub Desktop's Windows shell has no bash. npm's shell launcher can otherwise
 # resolve Windows' bash.exe (WSL), so use the native npm launcher on Windows.
 case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) exec npm.cmd run precommit:check ;;
+    MINGW*|MSYS*|CYGWIN*)
+        case "$PWD" in
+            //wsl.localhost/*/*|//wsl\$/*/*)
+                # cmd.exe cannot start in a WSL checkout, so npm.cmd would look for
+                # package.json in the Windows directory. Run this hook inside WSL.
+                ernie_wsl_path=${PWD#//*/}
+                ernie_wsl_distribution=${ernie_wsl_path%%/*}
+                ernie_wsl_path=/${ernie_wsl_path#*/}
+
+                # Keep an alternate staging index, for example of a partial commit.
+                case "${GIT_INDEX_FILE:-}" in
+                    "$PWD"/*) GIT_INDEX_FILE=${GIT_INDEX_FILE#"$PWD"/} ;;
+                esac
+                if [ -n "${GIT_INDEX_FILE:-}" ]; then
+                    export GIT_INDEX_FILE
+                    export WSLENV="GIT_INDEX_FILE${WSLENV:+:$WSLENV}"
+                fi
+
+                # Git for Windows must not rewrite the Linux path to a Windows path.
+                export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+                exec wsl.exe --distribution "$ernie_wsl_distribution" --cd "$ernie_wsl_path" --shell-type login -- sh .githooks/pre-commit
+                ;;
+        esac
+        exec npm.cmd run precommit:check
+        ;;
     *)
         # Desktop Git clients may omit Volta's shims from their inherited PATH.
         if ! command -v npm >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then

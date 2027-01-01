@@ -366,6 +366,13 @@ test('one individual email per resource and Available day survives repeated scan
     expect(DB::table('data_embargo_notifications')->count())->toBe(2);
 });
 
+test('the embargo email names the Available date in ISO format', function (): void {
+    $mail = new DataEmbargoExpired(dataEmbargoFixture('2026-12-29'), '2026-12-29');
+
+    $mail->assertSeeInHtml('<dt>Available</dt><dd>2026-12-29</dd>', false);
+    $mail->assertSeeInText('Available: 2026-12-29');
+});
+
 test('invalid recipients keep one pending notice without queue churn and resume after correction', function (): void {
     $resource = dataEmbargoFixture('2026-12-29');
     Queue::fake();

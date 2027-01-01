@@ -123,6 +123,18 @@ If the repository stays under `D:\` or another NTFS path:
 
     On Windows, the hook uses `npm.cmd` so commits from GitHub Desktop do not depend on Bash or WSL. If an older hook reports `WSL ... execvpe(/bin/bash) failed`, update `.githooks/pre-commit` to the current version.
 
+    For a checkout inside WSL that is opened from Windows (`\\wsl.localhost\<distribution>\...`, for example in GitHub Desktop), the hook runs itself in that WSL distribution instead, because `npm.cmd` cannot start in such a path. It then uses the Node, npm and Docker of the distribution. Git for Windows must trust the checkout once:
+
+    ```powershell
+    git config --global --add safe.directory '%(prefix)///wsl.localhost/<distribution>/home/<user>/src/ernie'
+    ```
+
+    Also run this once in the checkout. Without it, Git for Windows and Git in WSL store different file details in the index, so each of them reads all files again after the other one was used, which can take about a minute:
+
+    ```bash
+    git config core.checkStat minimal
+    ```
+
     Flatpak Git clients run the hook on the host through `flatpak-spawn --host`, where Docker, Node, and npm are installed. Git's repository and index environment is forwarded so the checks also respect an alternate staging index. The GitHub Desktop Flatpak already permits host execution; no additional Flatpak override is needed.
 
     On Linux and macOS, the hook also checks `$VOLTA_HOME/bin` (or `~/.volta/bin`) when Node or npm is missing from the Git client's `PATH`, so a desktop Git client can use an existing Volta installation without loading shell startup files. The `volta` pins in `package.json` select Node **26.15.1** and npm **12.2.3** automatically for this checkout. Keep those pins aligned with `.node-version` and `packageManager` when updating the toolchain. Other installations must make both Node and npm available on the Git client's `PATH`. Use the Node version pinned in `.node-version` and restart the Git client after changing your Node installation or `PATH`.
@@ -727,12 +739,18 @@ the user and dataset, name changed fields, and offer dataset and DOI links when
 available. This includes metadata and landing-page edits, tombstones, imports,
 registrations, metadata exports and review-link emails queued for delivery.
 Batch actions have individual successful-record entries and a correlated summary.
+An IGSN CSV import is the exception: it writes only the summary, with the file
+name and the number of created, failed and unprocessed samples, because one entry
+per sample would bury all others. Each sample keeps its file name and creator in
+the database. A failed import adds an entry with the reason, and a sample that
+could not be saved keeps its own error entry. The technical entries of an import
+are in `storage/logs/igsn-imports-YYYY-MM-DD.log`.
 Unchanged saves and failed actions do not create success entries; existing
 technical warnings and errors remain available.
 
-The viewer reads both single and daily application logs, newest first. It uses
-one shared 50 MB window across log files and shows a notice when older history
-falls outside that window. Downloads can include retained history outside it.
+The viewer reads both single and daily application logs, newest first, and shows
+their timestamps in UTC. It uses one shared 50 MB window across log files and
+shows a notice when older history falls outside that window. Downloads can include retained history outside it.
 Activities follow the same administrator access, deletion and rotation rules as
 other application logs; there is no separate permanent audit database and no
 retroactive reconstruction of earlier activity. Queue processing retains the
@@ -1041,7 +1059,7 @@ Already stored sample images continue to use `IGSN_IMAGE_DISK`. Keep that disk p
 
 IGSN landing-page templates partition every module exactly once across a left column, a right column, and `Hidden cards`. Modules can be reordered or moved among all three zones; visible cards also provide a Hide action, and hidden cards can be restored directly to either column. `version_notice` may move between the visible columns but can never be hidden. The built-in `Templates IGSN` copy template uses General, Sample Family, Repositories, Map, Related Work, Download Metadata, Dates, and Citation on the left; Version Notice, Contributors, Authors, Location, Acquisition, and Funding References on the right; and hides the remaining optional modules. IGSN Location details and the Leaflet Map are independent cards, while Resource templates retain their combined Location / Map card.
 
-The migration `2026_09_14_000001_restructure_igsn_landing_page_templates.php` preserves the visible positions of existing custom IGSN cards, inserts Map directly after their former combined Location card, converts a disabled legacy Drilling setting into a hidden module, and removes the superseded `show_igsn_drilling` column. The later migration `2026_12_12_000001_add_card_titles_and_igsn_field_layout_to_landing_page_templates.php` adds nullable JSON overrides for titles on clones and field placement on IGSN clones. Deploy it before serving the new editor.
+The migration `2026_09_14_000001_restructure_igsn_landing_page_templates.php` preserves the visible positions of existing custom IGSN cards, inserts Map directly after their former combined Location card, converts a disabled legacy Drilling setting into a hidden module, and removes the superseded `show_igsn_drilling` column. The later migration `2026_12_12_000001_add_card_titles_and_igsn_field_layout_to_landing_page_templates.php` adds nullable JSON overrides for titles on clones and field placement on IGSN clones. `2026_12_31_000001_add_show_missing_values_to_landing_page_templates.php` adds the switch that lets an IGSN clone leave out metadata fields without a value; it defaults to showing N/A. Deploy both before serving the new editor.
 
 The IGSN list and Sample Family card share `igsn_listing_hierarchy`. Both list samples with the same parent by depth, then by name in natural order; samples without a depth come last. `IgsnSampleFamilyService` defines this order. In the list it applies until a column is chosen for sorting. Apply migrations through `2026_12_16_000001_version_igsn_hierarchy_families.php` before serving the updated pages. The migration aligns binary key comparisons across both derived tables on MySQL and rebuilds the hierarchy for existing samples. A direct parent ID takes precedence. Otherwise, ERNIE combines unambiguous local `IsPartOf` and inverse `HasPart` references from `igsn_hierarchy_references` and falls back to the legacy `parent_igsn_handle` when neither supplies a parent. Conflicting declarations stay unresolved. The Artisan command `igsns:rebuild-listing-hierarchy` rebuilds both derived tables without changing source records or registrations.
 

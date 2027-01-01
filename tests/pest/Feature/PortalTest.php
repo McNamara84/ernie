@@ -459,15 +459,54 @@ describe('Portal Pagination', function () {
     });
 
     it('can navigate to second page', function () {
-        for ($i = 1; $i <= 15; $i++) {
+        for ($i = 1; $i <= 25; $i++) {
             createPublishedResource($this->datasetType, "Dataset {$i}");
         }
 
         $this->get(route('portal.doi', ['page' => 2]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->has('resources', 5)
                 ->where('pagination.current_page', 2)
             );
+    });
+
+    it('opens the last page of the search for a page number that is too high', function (string $portal) {
+        $type = $portal === 'doi' ? $this->datasetType : $this->physicalObjectType;
+        foreach (range(1, 40) as $index) {
+            createPublishedResource($type, "Basalt {$index}");
+        }
+        foreach (range(1, 5) as $index) {
+            createPublishedResource($type, "Granite {$index}");
+        }
+
+        foreach ([['', 20, 45, 3], ['Basalt', 20, 40, 2], ['', 50, 45, 1]] as [$query, $size, $total, $lastPage]) {
+            $offset = ($lastPage - 1) * $size;
+            // The last two values do not fit into an integer.
+            foreach ([(string) ($lastPage + 1), '999', '99999999999999999999', '1e30'] as $requested) {
+                $this->get(route("portal.{$portal}", ['q' => $query, 'per_page' => $size, 'page' => $requested]))
+                    ->assertOk()
+                    ->assertInertia(fn (Assert $page) => $page
+                        ->has('resources', $total - $offset)
+                        ->where('pagination.current_page', $lastPage)
+                        ->where('pagination.from', $offset + 1)
+                        ->where('pagination.to', $total)
+                        ->where('pagination.has_more', false));
+            }
+        }
+    })->with(['doi', 'igsn']);
+
+    it('opens the first page for a page number that is too high if nothing was found', function () {
+        createPublishedResource($this->datasetType, 'Basalt');
+
+        $this->get(route('portal.doi', ['q' => 'Granite', 'page' => 999]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('resources', 0)
+                ->where('pagination.current_page', 1)
+                ->where('pagination.from', 0)
+                ->where('pagination.to', 0)
+                ->where('pagination.has_more', false));
     });
 
     it('serves every supported page size with matching page counts and result ranges', function (string $portal) {

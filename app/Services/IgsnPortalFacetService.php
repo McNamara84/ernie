@@ -132,7 +132,7 @@ final class IgsnPortalFacetService
     /** @param array<string, mixed> $filters */
     private function fingerprint(array $filters): string
     {
-        unset($filters['page'], $filters['per_page']);
+        unset($filters['page'], $filters['per_page'], $filters['sort']);
 
         return hash('sha256', json_encode(
             $this->normalize($filters),

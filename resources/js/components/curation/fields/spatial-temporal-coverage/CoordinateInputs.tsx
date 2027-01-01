@@ -1,6 +1,7 @@
 import { Label } from '@/components/ui/label';
 
 import InputField from '../input-field';
+import { MAX_COORDINATE_DECIMALS } from './coordinate-points';
 
 interface CoordinateInputsProps {
     latMin: string;
@@ -15,7 +16,7 @@ interface CoordinateInputsProps {
 type CoordinateField = 'latMin' | 'lonMin' | 'latMax' | 'lonMax';
 
 /**
- * Validates coordinate value and formats it to max 6 decimal places
+ * Validates coordinate value and cuts decimal places that cannot be stored
  */
 const formatCoordinate = (value: string): string => {
     if (!value) return '';
@@ -37,9 +38,8 @@ const formatCoordinate = (value: string): string => {
         cleaned = parts[0] + '.' + parts.slice(1).join('');
     }
 
-    // Limit to 6 decimal places
-    if (parts.length === 2 && parts[1].length > 6) {
-        cleaned = parts[0] + '.' + parts[1].substring(0, 6);
+    if (parts.length === 2 && parts[1].length > MAX_COORDINATE_DECIMALS) {
+        cleaned = parts[0] + '.' + parts[1].substring(0, MAX_COORDINATE_DECIMALS);
     }
 
     return cleaned;
@@ -137,7 +137,7 @@ export default function CoordinateInputs({
                                 id: 'lat-max',
                                 label: 'Max',
                                 value: latMax,
-                                placeholder: 'e.g., 48.150000',
+                                placeholder: 'e.g., 48.15',
                                 type: 'latitude',
                             })}
                         </div>
@@ -160,7 +160,7 @@ export default function CoordinateInputs({
                                 id: 'lon-max',
                                 label: 'Max',
                                 value: lonMax,
-                                placeholder: 'e.g., 11.600000',
+                                placeholder: 'e.g., 11.6',
                                 type: 'longitude',
                             })}
                         </div>
@@ -200,7 +200,7 @@ export default function CoordinateInputs({
                                 id: 'lat-max',
                                 label: 'Latitude',
                                 value: latMax,
-                                placeholder: 'e.g., 48.150000',
+                                placeholder: 'e.g., 48.15',
                                 type: 'latitude',
                             })}
                             {renderCoordinateInput({
@@ -208,7 +208,7 @@ export default function CoordinateInputs({
                                 id: 'lon-max',
                                 label: 'Longitude',
                                 value: lonMax,
-                                placeholder: 'e.g., 11.600000',
+                                placeholder: 'e.g., 11.6',
                                 type: 'longitude',
                             })}
                         </div>

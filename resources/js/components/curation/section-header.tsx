@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 interface SectionHeaderProps {
@@ -108,7 +109,7 @@ export function AccordionSectionHeader({
                     )}
                 </LabelElement>
 
-                {counter !== undefined && <span className="text-sm font-normal text-muted-foreground">({counter.toLocaleString('en-US')})</span>}
+                {counter !== undefined && <span className="text-sm font-normal text-muted-foreground">({formatNumber(counter)})</span>}
 
                 {badge}
 
@@ -169,7 +170,7 @@ export function SectionHeader({
 
                     <SectionHelpAction label={label} tooltip={tooltip} />
 
-                    {counter !== undefined && <span className="text-sm text-muted-foreground">({counter.toLocaleString('en-US')})</span>}
+                    {counter !== undefined && <span className="text-sm text-muted-foreground">({formatNumber(counter)})</span>}
                 </div>
 
                 {actions && <div className="flex items-center gap-2">{actions}</div>}

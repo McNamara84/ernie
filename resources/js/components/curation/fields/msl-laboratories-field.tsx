@@ -10,6 +10,7 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMSLLaboratories } from '@/hooks/use-msl-laboratories';
+import { formatDate } from '@/lib/format';
 import type { MSLLaboratory, MSLLaboratoryVocabularyEntry } from '@/types';
 
 interface MSLLaboratoriesFieldProps {
@@ -104,7 +105,7 @@ export default function MSLLaboratoriesField({ selectedLaboratories, onChange, i
                         {version && (
                             <p className="text-xs">
                                 Vocabulary version {version}
-                                {lastUpdated ? ` · updated ${new Date(lastUpdated).toLocaleDateString()}` : ''}
+                                {lastUpdated ? ` · updated ${formatDate(lastUpdated)}` : ''}
                             </p>
                         )}
                     </div>

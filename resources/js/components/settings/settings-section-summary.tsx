@@ -1,11 +1,12 @@
 import { Badge } from '@/components/ui/badge';
+import { formatNumber } from '@/lib/format';
 
 interface SettingsSectionSummaryProps {
     items: string[];
 }
 
 export function pluralizedCount(count: number, singular: string, plural = `${singular}s`): string {
-    return `${count} ${count === 1 ? singular : plural}`;
+    return `${formatNumber(count)} ${count === 1 ? singular : plural}`;
 }
 
 export function SettingsSectionSummary({ items }: SettingsSectionSummaryProps) {

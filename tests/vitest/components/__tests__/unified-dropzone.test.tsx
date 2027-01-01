@@ -38,6 +38,7 @@ vi.mock('sonner', () => {
 });
 
 import { UnifiedDropzone } from '@/components/unified-dropzone';
+import { formatDateTime } from '@/lib/format';
 
 function createFile(name: string, type: string, content = 'dummy') {
     return new File([content], name, { type });
@@ -370,7 +371,7 @@ describe('UnifiedDropzone', () => {
             await userEvent.click(await screen.findByRole('button', { name: 'Pause import' }));
             expect(await screen.findByText('IGSN import paused')).toBeInTheDocument();
             expect(screen.getByText(/Resume before/).querySelector('time')).toHaveAttribute('datetime', deadline);
-            expect(screen.getByText(/Resume before/)).toHaveTextContent(new Date(deadline).toLocaleString());
+            expect(screen.getByText(/Resume before/)).toHaveTextContent(`Resume before ${formatDateTime(deadline)} (local time)`);
             expect(screen.getByText('1 of 3 rows processed')).toBeInTheDocument();
             await userEvent.click(screen.getByRole('button', { name: 'Resume import' }));
             expect(await screen.findByTestId('dropzone-success-state')).toBeInTheDocument();

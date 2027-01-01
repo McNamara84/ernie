@@ -16,6 +16,7 @@ use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\OaiPmh\OaiPmhDatestampService;
 use App\Services\PortalCacheInvalidationService;
 use App\Services\ResourceCacheService;
+use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Support\PortalSubjectNormalizer;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -141,6 +142,7 @@ final readonly class SubjectEquivalentCleanupService
                         AssistantSuggestion::query()->whereKey($suggestions->modelKeys())->delete();
                         AssistantDismissed::query()->whereKey($dismissals->modelKeys())->delete();
                         app(OaiPmhDatestampService::class)->touchResource($resourceId);
+                        app(ResourceListingProjectionRefreshService::class)->schedule($resourceId);
 
                         return 'applied';
                     });

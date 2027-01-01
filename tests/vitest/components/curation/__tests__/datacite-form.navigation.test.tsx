@@ -366,22 +366,18 @@ describe('DataCiteForm', () => {
     });
 
     describe('Floating editor actions', () => {
-        it('keeps the editor action buttons in a fixed bottom-right action cluster', async () => {
+        it('keeps the editor action buttons in a bar at the end of the form', async () => {
             await renderDataCiteForm();
 
             const floatingActions = screen.getByTestId('editor-floating-actions');
             const floatingPanel = screen.getByTestId('editor-floating-actions-panel');
             const form = floatingActions.closest('form');
 
-            expect(form).toHaveClass('pb-36');
-            expect(form).toHaveClass('sm:pb-28');
-            expect(form).toHaveClass('lg:pb-24');
-            expect(floatingActions).toHaveClass('fixed');
-            expect(floatingActions).toHaveClass('right-2');
-            expect(floatingActions).toHaveClass('bottom-2');
-            expect(floatingActions).toHaveClass('z-40');
-            expect(floatingActions).toHaveClass('lg:right-6');
-            expect(floatingActions).toHaveClass('lg:bottom-6');
+            // The bar takes its own space, so the form needs no estimated padding for it.
+            expect(form?.lastElementChild).toBe(floatingActions);
+            expect(form?.className).not.toMatch(/\bpb-/);
+            expect(floatingActions).toHaveClass('editor-action-bar', 'z-40', 'bg-background');
+            expect(floatingActions).not.toHaveClass('fixed');
             expect(floatingPanel).toHaveClass('flex');
             expect(floatingPanel).toHaveClass('flex-wrap');
             expect(floatingPanel).toHaveClass('justify-end');
@@ -431,17 +427,10 @@ describe('DataCiteForm', () => {
             expect(updateHelp).toHaveAttribute('rel', 'noopener noreferrer');
         });
 
-        it('uses transparent small-screen idle state with hover, focus, and touch reveal fallbacks', async () => {
+        it('never fades the actions', async () => {
             await renderDataCiteForm();
 
-            const floatingPanel = screen.getByTestId('editor-floating-actions-panel');
-
-            expect(floatingPanel).toHaveClass('opacity-20');
-            expect(floatingPanel).toHaveClass('group-hover:opacity-100');
-            expect(floatingPanel).toHaveClass('hover:opacity-100');
-            expect(floatingPanel).toHaveClass('focus-within:opacity-100');
-            expect(floatingPanel).toHaveClass('lg:opacity-100');
-            expect(floatingPanel.className).toContain('[@media(hover:none)]:opacity-100');
+            expect(screen.getByTestId('editor-floating-actions-panel').className).not.toContain('opacity');
         });
 
         it('keeps actions compact and preserves form submit semantics', async () => {

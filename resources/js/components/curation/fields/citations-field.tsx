@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useCitationVocabularies } from '@/hooks/use-citation-vocabularies';
 import { useRelatedItems } from '@/hooks/use-related-items';
+import { formatNumber } from '@/lib/format';
 
 interface CitationsFieldProps {
     resourceId: number | null;
@@ -43,7 +44,7 @@ export function CitationsField({ resourceId }: CitationsFieldProps) {
                         ? 'Loading related items…'
                         : count === 0
                           ? 'No related items added yet.'
-                          : `${count} related item${count === 1 ? '' : 's'} linked to this dataset.`}
+                          : `${formatNumber(count)} related item${count === 1 ? '' : 's'} linked to this dataset.`}
                 </p>
                 <Button
                     type="button"

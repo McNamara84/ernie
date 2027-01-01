@@ -2368,6 +2368,28 @@
                         }
                     },
                     {
+                        "name": "publication_year_from",
+                        "in": "query",
+                        "description": "Inclusive first publication year. Can be used without publication_year_to. If it is later than publication_year_to, the publication year filter is ignored.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2015
+                        }
+                    },
+                    {
+                        "name": "publication_year_to",
+                        "in": "query",
+                        "description": "Inclusive last publication year. Can be used without publication_year_from.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2026
+                        }
+                    },
+                    {
                         "name": "topic",
                         "in": "query",
                         "description": "Curated science topic for the DOI portal. Unknown topic slugs return HTTP 422. The IGSN portal ignores this parameter.",
@@ -2384,6 +2406,15 @@
                             "type": "integer",
                             "minimum": 1,
                             "default": 1
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Order of the results. The default is relevance with a search text in q, and recent without one. Without a search text, relevance is treated as recent. Unknown values are ignored.",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["relevance", "recent", "year-desc", "year-asc", "title-asc", "title-desc"]
                         }
                     },
                     {
@@ -2494,6 +2525,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
+                    },
                     "409": {
                         "description": "The Inertia asset version has changed. Reload the URL in the X-Inertia-Location response header."
                     },
@@ -2562,6 +2596,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
+                    },
                     "422": {
                         "description": "The query is missing or is outside the allowed length of 2 to 100 characters.",
                         "content": {
@@ -2618,7 +2655,7 @@
             "get": {
                 "tags": ["Portal"],
                 "summary": "Count records matching the public portal filters",
-                "description": "Returns the cached exact result total, final page, and semantic filter fingerprint for the public portal. Pagination is intentionally excluded from the fingerprint so the same count can be reused across result pages.",
+                "description": "Returns the cached exact result total, final page, and semantic filter fingerprint for the public portal. Pagination and the sort order are intentionally excluded from the fingerprint so the same count can be reused across result pages and orders.",
                 "operationId": "getPortalCount",
                 "security": [],
                 "parameters": [
@@ -2891,6 +2928,30 @@
                         }
                     },
                     {
+                        "name": "publication_year_from",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive first publication year. Can be used without publication_year_to. If it is later than publication_year_to, the publication year filter is ignored.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2015
+                        }
+                    },
+                    {
+                        "name": "publication_year_to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive last publication year. Can be used without publication_year_from.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2026
+                        }
+                    },
+                    {
                         "name": "topic",
                         "in": "query",
                         "required": false,
@@ -2931,6 +2992,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
                     },
                     "422": {
                         "description": "One or more portal filter parameters are invalid.",
@@ -3470,6 +3534,30 @@
                         }
                     },
                     {
+                        "name": "publication_year_from",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive first publication year. Can be used without publication_year_to. HTTP 422 if it is later than publication_year_to.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2015
+                        }
+                    },
+                    {
+                        "name": "publication_year_to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive last publication year. Can be used without publication_year_from.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2026
+                        }
+                    },
+                    {
                         "name": "topic",
                         "in": "query",
                         "required": false,
@@ -3510,6 +3598,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
                     },
                     "422": {
                         "description": "One or more viewport or filter parameters are invalid.",
@@ -3936,6 +4027,30 @@
                         }
                     },
                     {
+                        "name": "publication_year_from",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive first publication year. Can be used without publication_year_to. HTTP 422 if it is later than publication_year_to.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2015
+                        }
+                    },
+                    {
+                        "name": "publication_year_to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Inclusive last publication year. Can be used without publication_year_from.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999,
+                            "example": 2026
+                        }
+                    },
+                    {
                         "name": "topic",
                         "in": "query",
                         "required": false,
@@ -3976,6 +4091,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/PortalMalformedQueryError"
                     },
                     "404": {
                         "description": "The cluster no longer exists for the supplied viewport and filters.",
@@ -5516,6 +5634,24 @@
             }
         },
         "responses": {
+            "PortalMalformedQueryError": {
+                "description": "A query parameter is not valid UTF-8, for example `q=M%FCller` instead of `q=M%C3%BCller`. Clients without `Accept: application/json` receive an HTML page.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/MessageResponse"
+                        },
+                        "example": {
+                            "message": "The address contains characters that are not valid UTF-8. Encode all query parameters as UTF-8."
+                        }
+                    },
+                    "text/html": {
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "UnauthorizedError": {
                 "description": "Authentication failed. Either the API key is invalid/missing, or the server has no API key configured.",
                 "content": {
@@ -6182,7 +6318,8 @@
                     },
                     "count": {
                         "type": "integer",
-                        "minimum": 1
+                        "minimum": 2,
+                        "description": "Number of locations. A single location is always returned as a resource feature."
                     },
                     "resourceTypeCounts": {
                         "type": "object",
@@ -6215,6 +6352,7 @@
                         "$ref": "#/components/schemas/PortalMapBounds"
                     },
                     "geometry": {
+                        "description": "The map endpoint reduces boxes, polygons, and lines to a point at `position` below the deployment's PORTAL_MAP_SHAPE_DETAIL_ZOOM setting. `bounds` always covers the full shape.",
                         "$ref": "#/components/schemas/PortalMapGeometry"
                     },
                     "resource": {
@@ -6257,6 +6395,16 @@
                         "type": ["integer", "null"],
                         "minimum": 0
                     },
+                    "totalResources": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Number of results for the active filters, independent of the viewport."
+                    },
+                    "resourcesWithoutPosition": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Results for the active filters that no map area can show, because they have no position or cover the whole globe."
+                    },
                     "extent": {
                         "oneOf": [
                             {
@@ -6280,6 +6428,8 @@
                     "visibleLocations",
                     "returnedFeatures",
                     "totalLocations",
+                    "totalResources",
+                    "resourcesWithoutPosition",
                     "extent",
                     "coarsened",
                     "visualizationDimension"
@@ -6291,7 +6441,7 @@
                 "properties": {
                     "schemaVersion": {
                         "type": "integer",
-                        "enum": [3]
+                        "enum": [4]
                     },
                     "features": {
                         "type": "array",

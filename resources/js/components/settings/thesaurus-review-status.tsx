@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { apiErrorBody, apiRequest, isApiStatus } from '@/lib/api-client';
+import { formatDate } from '@/lib/format';
 import type { ThesaurusReviewReminder } from '@/types/thesaurus-review';
 
 type CompletionResponse = { thesaurusReviewReminder: ThesaurusReviewReminder; message?: string };
@@ -56,7 +57,7 @@ export function ThesaurusReviewStatus({ reminder }: { reminder: ThesaurusReviewR
                         {status.completedAt && (
                             <>
                                 {' '}
-                                Completed on <time dateTime={status.completedAt}>{new Date(status.completedAt).toLocaleDateString('en-GB')}</time>.
+                                Completed on <time dateTime={status.completedAt}>{formatDate(status.completedAt)}</time>.
                             </>
                         )}
                     </>

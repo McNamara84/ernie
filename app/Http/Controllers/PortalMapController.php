@@ -41,12 +41,18 @@ final class PortalMapController extends Controller
                     $scope,
                 )
                 : null;
+            $positionCounts = $this->cacheService->rememberPositionCounts(
+                $filters,
+                fn (): array => $this->portalMapService->countPositions($filters),
+                $scope,
+            );
 
             return $this->portalMapService->getMapData(
                 $filters,
                 $request->viewport(),
                 $request->zoom(),
                 $scope,
+                $positionCounts,
                 $extentSummary,
             );
         }, $scope);

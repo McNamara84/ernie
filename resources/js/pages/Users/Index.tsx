@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { UserRoleBadge } from '@/components/user-role-badge';
 import AppLayout from '@/layouts/app-layout';
+import { formatDate } from '@/lib/format';
 import { type BreadcrumbItem, type User as AuthUser } from '@/types';
 
 interface UserData {
@@ -186,14 +187,6 @@ export default function Index({ users, available_roles, can_promote_to_group_lea
         }
 
         return available_roles;
-    };
-
-    const formatDate = (dateString: string) => {
-        return new Date(dateString).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-        });
     };
 
     const formatLastSeen = (user: UserData) => {

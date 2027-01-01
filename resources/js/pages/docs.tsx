@@ -937,7 +937,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             The <strong>Application Logs</strong> card includes successful user actions on resources, IGSNs, and landing pages as
                             English <strong>Info</strong> entries. These cover metadata edits, imports, identifier registration, landing-page and FTP
                             changes, tombstones, metadata exports, and review-link emails queued for delivery. Each record identifies the user and
-                            dataset and names changed fields. Batch operations include individual successful records and a summary.
+                            dataset and names changed fields. Batch operations include individual successful records and a summary. An IGSN CSV import
+                            has only the summary, with the file name and the number of created, failed, and unprocessed samples.
                         </p>
                         <p>
                             Select <strong>Info</strong> in the level filter and search for a user, dataset title, or DOI. Use{' '}
@@ -947,10 +948,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             failures remain visible in ordinary warning and error logs.
                         </p>
                         <p>
-                            The table combines single and daily application logs, newest first, within a shared <strong>50 MB</strong> window. A
-                            notice appears when older retained history falls outside this viewer limit. Filters apply within that window. Use the
-                            download menu to inspect retained entries outside the window; downloads follow the selected period and are independent of
-                            the table filters and viewer limit.
+                            The table combines single and daily application logs, newest first, within a shared <strong>50 MB</strong> window. All
+                            timestamps are in <strong>UTC</strong>. A notice appears when older retained history falls outside this viewer limit.
+                            Filters apply within that window. Use the download menu to inspect retained entries outside the window; downloads follow
+                            the selected period and are independent of the table filters and viewer limit.
                         </p>
 
                         <h4>Follow background jobs</h4>
@@ -1907,8 +1908,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <WorkflowSteps.Step number={5} title="Save or publish">
                                 <p>For an unpublished record, choose one of these actions from the bottom-right editor action bar:</p>
                                 <p className="mt-2">
-                                    The action bar stays available while you move through the form. On smaller pointer-based screens it fades back
-                                    until you hover near the bottom-right corner or focus a button; on touch screens it remains visible and compact.
+                                    The action bar stays available at the bottom of the window while you move through the form. It has its own space,
+                                    so it never covers fields or buttons, and the page scrolls a field above the bar when you reach it with the
+                                    keyboard. In a very low window, the bar is at the end of the form instead.
                                 </p>
                                 <p className="mt-2">
                                     To keep these actions unobstructed, the Data Editor does not show the global footer with the ERNIE version,{' '}
@@ -1920,7 +1922,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                         <strong>"Save Draft"</strong> – Save an incomplete dataset with just a Main Title. The editor stays open so
                                         you can keep working. The URL changes to <code>/editor?resourceId=...</code>; you can bookmark or share it to
                                         return to the same draft later. If an automatic save is in progress, Save Draft becomes available again after
-                                        it finishes. Drafts are shown with an amber badge in the resource list and on the dashboard.
+                                        it finishes. Drafts are shown with an amber badge in the resource list and on the dashboard. While a resource
+                                        is in Review, the button is called <strong>Save Changes</strong> and the resource stays in Review.
                                     </li>
                                     <li>
                                         <strong>"Validate"</strong> – Validate and save the complete dataset locally without contacting DataCite or
@@ -2545,7 +2548,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Manual Entry</h4>
                         <p>You can also enter coordinates manually:</p>
                         <ul className="list-inside list-disc space-y-1">
-                            <li>Latitude/Longitude in decimal degrees</li>
+                            <li>Latitude/Longitude in decimal degrees, with up to eight decimal places</li>
                             <li>
                                 North/South/East/West bounds for bounding boxes. <strong>Validate</strong> rejects a minimum latitude that is greater
                                 than the maximum latitude.
@@ -2643,7 +2646,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             The <strong>Dates</strong> section accepts years from <code>0001</code> through <code>9999</code>. Type a year (
                             <code>YYYY</code>), year and month (<code>YYYY-MM</code>), or full date (<code>YYYY-MM-DD</code>) directly into the date
                             field. Year-only and year-month values remain editable without adding a day. With a German browser language, you can also
-                            enter a full date as <code>DD.MM.YYYY</code>; ERNIE displays full dates in that order and saves them in ISO format.
+                            type a full date as <code>DD.MM.YYYY</code>. ERNIE then shows and saves it as <code>YYYY-MM-DD</code>.
                         </p>
                         <p>
                             Use the calendar button to choose a day. Select the month from its dropdown and enter the year directly in the{' '}
@@ -3153,10 +3156,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             Filter groups without an active URL filter start collapsed. Below the <strong>Search</strong> field, the Data Portal
                             orders them as <strong>Community</strong>, <strong>Resource Type</strong>, <strong>Location</strong>,{' '}
-                            <strong>Thesaurus Keywords</strong>, and <strong>Time</strong>. The IGSN Portal uses <strong>Community</strong>,{' '}
-                            <strong>Sample Type</strong>, <strong>Material</strong>, <strong>Classification</strong>, <strong>Geological Age</strong>,{' '}
-                            <strong>Geological Unit</strong>, <strong>Location</strong>, and <strong>Time</strong>. When you open a bookmarked or
-                            shared URL, every group containing an active filter opens automatically so its applied selections remain visible.
+                            <strong>Thesaurus Keywords</strong>, <strong>Publication Year</strong>, and <strong>Time</strong>. The IGSN Portal uses{' '}
+                            <strong>Community</strong>, <strong>Sample Type</strong>, <strong>Material</strong>, <strong>Classification</strong>,{' '}
+                            <strong>Geological Age</strong>, <strong>Geological Unit</strong>, <strong>Location</strong>,{' '}
+                            <strong>Publication Year</strong>, and <strong>Time</strong>. When you open a bookmarked or shared URL, every group
+                            containing an active filter opens automatically so its applied selections remain visible.
                         </p>
 
                         <h4>Exploring Results on the Map</h4>
@@ -3180,7 +3184,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 paginated list
                             </li>
                             <li>Click an individual marker or shape to open its record preview, including Material and Sample Type for IGSNs</li>
-                            <li>Boxes, polygons, and lines appear when you zoom in far enough to inspect their geographic detail</li>
+                            <li>
+                                A single box, polygon, or line has a normal marker. Its outline appears when you zoom in far enough to inspect the
+                                geographic detail.
+                            </li>
+                            <li>
+                                Results without a position and results that cover the whole globe have no marker. A note on the map names their
+                                number, for example 17 of 19 results.
+                            </li>
                             <li>
                                 Both portals start with <strong>Filter by map area</strong> on and the whole world selected. The worldwide list
                                 includes records without coordinates. Zoom, pan, or apply coordinates under <strong>Location</strong> to search a
@@ -3271,16 +3282,49 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <h4>Other Portal Filters</h4>
                         <p>
-                            Community, temporal range, and spatial map filters work in both portals. Resource Type and Thesaurus Keywords are
-                            DOI-specific; the IGSN scope is fixed to physical samples and uses the five sample-metadata filters instead. All controls
-                            work together with the unified search. Open the Community section to browse its alphabetically ordered values and current
-                            resource counts directly, or narrow the list with the inline search. When the result set refreshes, the current results
-                            stay visible until the new response arrives.
+                            Community, publication year, temporal range, and spatial map filters work in both portals. Resource Type and Thesaurus
+                            Keywords are DOI-specific; the IGSN scope is fixed to physical samples and uses the five sample-metadata filters instead.
+                            All controls work together with the unified search. Open the Community section to browse its alphabetically ordered values
+                            and current resource counts directly, or narrow the list with the inline search. When the result set refreshes, the
+                            current results stay visible until the new response arrives.
+                        </p>
+                        <p>
+                            To see only records from certain years, open <strong>Publication Year</strong>, enter the first year under{' '}
+                            <strong>From</strong> and the last year under <strong>To</strong>, and select <strong>Apply</strong>. Both years are
+                            included, and you can leave one field empty. Records without a publication year are not shown while this filter is active.
+                            The <strong>Time</strong> filter is different: it uses the dates when data was created or collected, or the period that it
+                            covers.
                         </p>
                         <p>
                             In the temporal range filter, <strong>Coverage</strong> uses the periods from{' '}
                             <strong>Spatial and Temporal Coverage</strong>. It is available as soon as a published record has such a period.
                         </p>
+
+                        <h4>Sorting Results</h4>
+                        <p>
+                            Use <strong>Sort by</strong> above the results list in either portal to choose the order. The portal then opens the first
+                            page. Your order stays when you search, change filters, or choose <strong>Clear all filters</strong>, and it is part of
+                            the link that you copy.
+                        </p>
+                        <ul className="list-inside list-disc space-y-1">
+                            <li>
+                                <strong>Relevance</strong> is available after you enter a search text, and is then the default. A record whose DOI,
+                                IGSN, or sample name is exactly your search text comes first. Next are records with the whole text in a title, then
+                                all words in a title, and then some of the words in a title. Last are matches in other fields, such as names,
+                                keywords, or descriptions. Within each of these groups, newer publication years come first.
+                            </li>
+                            <li>
+                                <strong>Recently added</strong> starts with the records that were published last in the portal. This is the default
+                                without a search text.
+                            </li>
+                            <li>
+                                <strong>Publication year</strong> starts with the newest or the oldest year. Records without a publication year come
+                                last.
+                            </li>
+                            <li>
+                                <strong>Title</strong> sorts from A to Z or from Z to A by the main title.
+                            </li>
+                        </ul>
 
                         <h4>Choosing Results per Page</h4>
                         <p>
@@ -3773,10 +3817,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 </p>
                                 <p>
                                     Each visible IGSN metadata field shows <strong>N/A</strong> when its value is missing, even after you move it to
-                                    another card. Cards with no assigned fields stay hidden. <strong>Description groups</strong> shows general CSV
-                                    descriptions on separate lines under <strong>Description</strong>, followed by any structured groups.{' '}
-                                    <strong>Collection Method Description</strong> displays each item in a semicolon-separated list of key-value pairs
-                                    on its own line. Use <code>\;</code> for a literal semicolon.
+                                    another card. A custom template can leave these fields out instead, see step 4. Cards with no assigned fields stay
+                                    hidden. <strong>Description groups</strong> shows general CSV descriptions on separate lines under{' '}
+                                    <strong>Description</strong>, followed by any structured groups. <strong>Collection Method Description</strong>{' '}
+                                    displays each item in a semicolon-separated list of key-value pairs on its own line. Use <code>\;</code> for a
+                                    literal semicolon.
                                 </p>
                                 <p>
                                     Sample Family uses the same hierarchy as the IGSN list. ERNIE recognizes a child’s <code>IsPartOf</code> or a
@@ -3834,6 +3879,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     can supply fields. Show it under Cards &amp; titles before using it as a destination. Drilling starts empty. To
                                     display drilling details separately, show Drilling and move the relevant fields there. Use Undo to reverse the
                                     last move or Reset field layout to restore the default order. Save Changes applies all tabs to the clone.
+                                </p>
+                                <p>
+                                    Turn off <strong>Show N/A for missing values</strong> on the same tab to leave out IGSN metadata fields without a
+                                    value. A card disappears if none of its fields has a value. The switch applies to every landing page using this
+                                    template and is on by default. The built-in <strong>Templates IGSN</strong> always shows N/A.
                                 </p>
                                 <p>
                                     On the <strong>Visibility</strong> tab, use <strong>Dates visibility</strong> and{' '}
@@ -4259,7 +4309,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     To share a link yourself, open <strong>Set up landing page</strong> and switch on{' '}
                                     <strong>Resource in review</strong> beside the saved preview URL. Complete and save the required metadata first. A
                                     DOI is optional. The switch saves the status immediately without sending email. Copy the link and send it when
-                                    ready. Turning the switch off restores the status determined by the resource’s current workflow rules.
+                                    ready.
+                                </p>
+                                <p>
+                                    A resource stays in <strong>Review</strong> when you save changes in the editor. If a required field is missing,
+                                    ERNIE shows <strong>Draft</strong> until the field is complete again. To set a resource back to Draft because
+                                    something still needs work, turn the switch off. It then stays in Draft, also after <strong>Validate</strong>,
+                                    until you turn the switch on again. For IGSNs, turning the switch off restores the status that follows from the
+                                    registration.
                                 </p>
                                 <p>
                                     Open the <strong>Actions</strong> menu and choose <strong>Send review link</strong> to invite contributors to

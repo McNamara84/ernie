@@ -89,7 +89,7 @@ it('returns a lightweight resource feature for a published point in the viewport
 
     $this->getJson(route('portal.doi.map', portalMapRequestQuery(['include_extent' => 1])))
         ->assertOk()
-        ->assertJsonPath('schemaVersion', 3)
+        ->assertJsonPath('schemaVersion', 4)
         ->assertJsonCount(1, 'features')
         ->assertJsonPath('features.0.kind', 'resource')
         ->assertJsonPath('features.0.geometry.type', 'point')
@@ -306,7 +306,7 @@ it('returns exact IGSN details and top-level material presentation for a point',
 
     $this->getJson(route('portal.igsn.map', portalMapRequestQuery(['zoom' => 12])))
         ->assertOk()
-        ->assertJsonPath('schemaVersion', 3)
+        ->assertJsonPath('schemaVersion', 4)
         ->assertJsonPath('meta.visualizationDimension', 'material')
         ->assertJsonPath('features.0.kind', 'resource')
         ->assertJsonPath('features.0.resource.presentation.dimension', 'material')
@@ -364,7 +364,7 @@ it('returns paginated and hydrated members for a terminal DOI cluster', function
 
     $cluster = $this->getJson(route('portal.doi.map', $query))
         ->assertOk()
-        ->assertJsonPath('schemaVersion', 3)
+        ->assertJsonPath('schemaVersion', 4)
         ->assertJsonPath('features.0.kind', 'cluster')
         ->assertJsonPath('features.0.count', 2)
         ->assertJsonStructure(['features' => [['navigationBounds']]])
@@ -661,7 +661,7 @@ it('anchors an antimeridian polygon near its vertices instead of Greenwich', fun
         ->and($feature['bounds']['west'])->toBeGreaterThan($feature['bounds']['east']);
 });
 
-it('clusters an overlapping large box inside the visible viewport', function (): void {
+it('anchors an overlapping large box inside the visible viewport', function (): void {
     config(['portal_map.shape_detail_zoom' => 10]);
     $resource = createPublishedPortalMapResource($this->datasetType, 'Large overlapping box');
     GeoLocation::factory()->withBox(0, 100, -10, 10)->create(['resource_id' => $resource->id]);
@@ -680,17 +680,15 @@ it('clusters an overlapping large box inside the visible viewport', function ():
     $response = $this->getJson(route('portal.doi.map', $query))
         ->assertOk()
         ->assertJsonCount(1, 'features')
-        ->assertJsonPath('features.0.kind', 'cluster')
+        ->assertJsonPath('features.0.kind', 'resource')
         ->assertJsonPath('features.0.position.lat', 0)
         ->assertJsonPath('features.0.bounds.west', 0)
-        ->assertJsonPath('features.0.bounds.east', 100)
-        ->assertJsonPath('features.0.navigationBounds.west', 92.5)
-        ->assertJsonPath('features.0.navigationBounds.east', 92.5);
+        ->assertJsonPath('features.0.bounds.east', 100);
 
     $this->assertEqualsWithDelta(92.5, (float) $response->json('features.0.position.lng'), 1.0E-9);
 });
 
-it('clusters an overlapping polygon inside the visible viewport even when its centroid is outside', function (): void {
+it('anchors an overlapping polygon inside the visible viewport even when its centroid is outside', function (): void {
     config(['portal_map.shape_detail_zoom' => 10]);
     $resource = createPublishedPortalMapResource($this->datasetType, 'Large overlapping polygon');
     GeoLocation::factory()->create([
@@ -721,7 +719,7 @@ it('clusters an overlapping polygon inside the visible viewport even when its ce
     $feature = $this->getJson(route('portal.doi.map', $query))
         ->assertOk()
         ->assertJsonCount(1, 'features')
-        ->assertJsonPath('features.0.kind', 'cluster')
+        ->assertJsonPath('features.0.kind', 'resource')
         ->json('features.0');
 
     expect((float) $feature['position']['lng'])->toBeGreaterThanOrEqual(90.0)
@@ -754,6 +752,42 @@ it('returns the minimum wrapped extent for locations on both sides of the dateli
         ->assertJsonPath('meta.extent.west', 179)
         ->assertJsonPath('meta.extent.east', -179);
 });
+
+it('returns a single box, polygon, or line as a normal marker below the detail zoom', function (array $location): void {
+    config(['portal_map.shape_detail_zoom' => 10]);
+    $resource = createPublishedPortalMapResource($this->datasetType, 'Regional survey');
+    GeoLocation::factory()->create(['resource_id' => $resource->id, ...$location]);
+
+    $feature = $this->getJson(route('portal.doi.map', portalMapRequestQuery(['zoom' => 8])))
+        ->assertOk()
+        ->assertJsonCount(1, 'features')
+        ->assertJsonPath('features.0.kind', 'resource')
+        ->assertJsonPath('features.0.resource.title', 'Regional survey')
+        ->assertJsonPath('features.0.geometry.type', 'point')
+        ->assertJsonMissingPath('features.0.geometry.points')
+        ->json('features.0');
+
+    expect($feature['geometry']['latitude'])->toBe($feature['position']['lat'])
+        ->and($feature['geometry']['longitude'])->toBe($feature['position']['lng'])
+        ->and($feature['bounds'])->toEqual(['north' => 52, 'south' => 51, 'east' => 13, 'west' => 12]);
+})->with([
+    'box' => [[
+        'geo_type' => 'box',
+        'south_bound_latitude' => 51,
+        'west_bound_longitude' => 12,
+        'north_bound_latitude' => 52,
+        'east_bound_longitude' => 13,
+    ]],
+    'polygon' => [['geo_type' => 'polygon', 'polygon_points' => [
+        ['longitude' => 12.0, 'latitude' => 51.0],
+        ['longitude' => 13.0, 'latitude' => 51.0],
+        ['longitude' => 12.5, 'latitude' => 52.0],
+    ]]],
+    'line' => [['geo_type' => 'line', 'polygon_points' => [
+        ['longitude' => 12.0, 'latitude' => 51.0],
+        ['longitude' => 13.0, 'latitude' => 52.0],
+    ]]],
+]);
 
 it('returns full box and polygon geometry only at detail zoom', function (): void {
     config(['portal_map.shape_detail_zoom' => 8]);

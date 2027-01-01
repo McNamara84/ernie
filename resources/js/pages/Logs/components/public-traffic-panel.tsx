@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { apiRequest } from '@/lib/api-client';
+import { formatDate, formatNumber } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
@@ -65,14 +66,7 @@ function formatAverage(value: number | null): string {
         return 'No data';
     }
 
-    return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value);
-}
-
-function formatDate(value: string, timezone: string): string {
-    return new Intl.DateTimeFormat('en-US', {
-        dateStyle: 'medium',
-        timeZone: timezone,
-    }).format(new Date(value));
+    return formatNumber(value, { maximumFractionDigits: 2 });
 }
 
 function cellLabel(cell: PublicTrafficCell): string {
@@ -80,7 +74,7 @@ function cellLabel(cell: PublicTrafficCell): string {
         return `${formatWindow(cell)}: no complete observations`;
     }
 
-    return `${formatWindow(cell)}: ${formatAverage(cell.combinedAverage)} estimated visitors on average; ${formatAverage(cell.landingPageAverage)} landing pages; ${formatAverage(cell.portalAverage)} portal; ${cell.sampleCount} observations`;
+    return `${formatWindow(cell)}: ${formatAverage(cell.combinedAverage)} estimated visitors on average; ${formatAverage(cell.landingPageAverage)} landing pages; ${formatAverage(cell.portalAverage)} portal; ${formatNumber(cell.sampleCount)} observations`;
 }
 
 function intensityClass(cell: PublicTrafficCell, maximum: number): string {
@@ -204,7 +198,7 @@ function TrafficHeatmap({ cells }: { cells: PublicTrafficCell[] }) {
                                                                 <p>Combined: {formatAverage(cell.combinedAverage)}</p>
                                                                 <p>Landing pages: {formatAverage(cell.landingPageAverage)}</p>
                                                                 <p>Portal: {formatAverage(cell.portalAverage)}</p>
-                                                                <p>Observed hours: {cell.sampleCount}</p>
+                                                                <p>Observed hours: {formatNumber(cell.sampleCount)}</p>
                                                             </div>
                                                         )}
                                                     </TooltipContent>
@@ -339,10 +333,10 @@ export default function PublicTrafficPanel({ refreshKey = 0 }: PublicTrafficPane
                     )}
                     {traffic.status !== 'disabled' && traffic.effectiveFrom && (
                         <p className="text-sm text-muted-foreground">
-                            Evaluated {formatDate(traffic.effectiveFrom, traffic.timezone)}–{formatDate(traffic.to, traffic.timezone)} ·{' '}
-                            {traffic.coverage.completeHours.toLocaleString('en-US')} complete hours
+                            Evaluated {formatDate(traffic.effectiveFrom, { timeZone: traffic.timezone })} –{' '}
+                            {formatDate(traffic.to, { timeZone: traffic.timezone })} · {formatNumber(traffic.coverage.completeHours)} complete hours
                             {traffic.coverage.excludedHours > 0
-                                ? ` · ${traffic.coverage.excludedHours.toLocaleString('en-US')} unavailable or incomplete hours excluded`
+                                ? ` · ${formatNumber(traffic.coverage.excludedHours)} unavailable or incomplete hours excluded`
                                 : ''}
                         </p>
                     )}

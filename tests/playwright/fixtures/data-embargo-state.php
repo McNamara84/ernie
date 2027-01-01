@@ -47,6 +47,6 @@ $page = LandingPage::withoutEvents(fn () => LandingPage::factory()->published()-
 ]));
 echo json_encode([
     'id' => $resource->id, 'title' => $title, 'path' => $page->getPublicPath(),
-    'available' => now(config('app.timezone'))->addDay()->format('d.m.Y'),
+    'available' => $available,
     'downloadPath' => '/landing-page-downloads/'.$page->id.'/primary',
 ], JSON_THROW_ON_ERROR);

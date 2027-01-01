@@ -506,7 +506,7 @@ describe('ThesaurusCard', () => {
             const updateMessage = await screen.findByText(/GEMET contains/);
             expect(screen.queryByRole('alert')).not.toBeInTheDocument();
             expect(screen.getByRole('button', { name: /update now/i })).toBeEnabled();
-            expect(updateMessage).toHaveTextContent(`GEMET contains ${(5669).toLocaleString()} concepts`);
+            expect(updateMessage).toHaveTextContent('GEMET contains 5,669 concepts');
             expect(updateMessage.textContent).not.toContain('NASA/GCMD');
             expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(['/thesauri/gemet/check', '/thesauri/gemet/check']);
         });

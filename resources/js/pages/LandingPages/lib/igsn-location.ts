@@ -1,3 +1,4 @@
+import { formatNumber } from '@/lib/format';
 import { type GeoLocation, hasBox, hasPoint, hasPolygon } from '@/lib/landing-page-geolocation';
 import type { LandingPageIgsnMetadata } from '@/types/landing-page';
 
@@ -25,7 +26,7 @@ export function locationValues(geoLocations: GeoLocation[], igsn?: LandingPageIg
         west_bound_longitude: primary && hasBox(primary) ? formatCoordinate(primary.west_bound_longitude!) : null,
         north_bound_latitude: primary && hasBox(primary) ? formatCoordinate(primary.north_bound_latitude!) : null,
         east_bound_longitude: primary && hasBox(primary) ? formatCoordinate(primary.east_bound_longitude!) : null,
-        polygon: primary && hasPolygon(primary) ? `${primary.polygon_points!.length} coordinate pairs` : null,
+        polygon: primary && hasPolygon(primary) ? `${formatNumber(primary.polygon_points!.length)} coordinate pairs` : null,
         coordinate_system: igsn?.coordinate_system ?? null,
         elevation: elevation,
         final_depth: finalDepth,

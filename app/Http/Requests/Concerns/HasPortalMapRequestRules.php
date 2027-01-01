@@ -61,6 +61,8 @@ trait HasPortalMapRequestRules
             'date_type' => ['nullable', 'string', 'in:Created,Collected,Coverage'],
             'year_from' => ['nullable', 'integer', $yearRule],
             'year_to' => ['nullable', 'integer', $yearRule],
+            'publication_year_from' => ['nullable', 'integer', $yearRule],
+            'publication_year_to' => ['nullable', 'integer', $yearRule],
         ];
     }
 
@@ -87,11 +89,13 @@ trait HasPortalMapRequestRules
                 $validator->errors()->add('north', 'The north filter value must be greater than or equal to south.');
             }
 
-            $yearFrom = $this->input('year_from');
-            $yearTo = $this->input('year_to');
+            foreach (['year_from' => 'year_to', 'publication_year_from' => 'publication_year_to'] as $fromKey => $toKey) {
+                $yearFrom = $this->input($fromKey);
+                $yearTo = $this->input($toKey);
 
-            if (is_numeric($yearFrom) && is_numeric($yearTo) && (int) $yearFrom > (int) $yearTo) {
-                $validator->errors()->add('year_from', 'The start year must be before or equal to the end year.');
+                if (is_numeric($yearFrom) && is_numeric($yearTo) && (int) $yearFrom > (int) $yearTo) {
+                    $validator->errors()->add($fromKey, 'The start year must be before or equal to the end year.');
+                }
             }
         });
     }

@@ -121,7 +121,7 @@ export function EditorDataCiteConfirmationDialog({
                     {title && (
                         <Alert>
                             <CheckCircle2 className="size-4" />
-                            <AlertTitle>Dataset</AlertTitle>
+                            <AlertTitle>Resource</AlertTitle>
                             <AlertDescription>{title}</AlertDescription>
                         </Alert>
                     )}

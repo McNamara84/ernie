@@ -4,6 +4,7 @@ import { previewUrls } from '@/actions/App/Http/Controllers/Api/RelatedIdentifie
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { postCitationPreviewPage } from '@/lib/citation-preview';
+import { formatNumber } from '@/lib/format';
 import type { RelatedIdentifierFormData } from '@/types';
 
 import { matchesUrlRelation, type RelatedWorkEditorEntry, type ReviewedImportRow, type UrlLabelOccurrence } from './types';
@@ -226,7 +227,7 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
 
     const importButton = (
         <Button type="button" disabled={!ready || needsChoice} onClick={confirm}>
-            Import {rows.length} {rows.length === 1 ? 'Item' : 'Items'}
+            Import {formatNumber(rows.length)} {rows.length === 1 ? 'Item' : 'Items'}
         </Button>
     );
     return (

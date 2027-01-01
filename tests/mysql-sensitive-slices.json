@@ -18,6 +18,7 @@
         "projection-spdx",
         "projection-party",
         "igsn-facets",
+        "portal-sort",
         "assessment",
         "editor-background",
         "data-embargo",
@@ -35,12 +36,14 @@
         "sitemap",
         "curation",
         "communities",
+        "portal-map",
         "news"
     ],
     "aliases": {
         "oai-pmh": ["oai-schema", "oai-services"]
     },
     "slices": {
+        "portal-map": ["tests/pest/Feature/Portal/MapPositionCountsTest.php"],
         "communities": ["tests/pest/Feature/Database/CommunityRenameMigrationTest.php"],
         "sitemap": ["tests/pest/Feature/Sitemap/SitemapTest.php"],
         "news": [
@@ -95,6 +98,7 @@
         "projection-spdx": ["tests/pest/Feature/Database/ResourceListingProjectionSpdxLicenseMigrationTest.php"],
         "projection-party": ["tests/pest/Feature/Database/ResourceListingProjectionPartySearchMigrationTest.php"],
         "igsn-facets": ["tests/pest/Feature/Database/IgsnPortalFacetIndexesTest.php"],
+        "portal-sort": ["tests/pest/Feature/Portal/PortalSortTest.php"],
         "assessment": ["tests/pest/Feature/Database/AssessmentRunSchemaTest.php"],
         "editor-background": [
             "tests/pest/Feature/Database/EditorBackgroundConcurrencyTest.php",

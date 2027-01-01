@@ -316,6 +316,7 @@ describe('LandingPageTemplatesPage', () => {
             await userEvent.click(button('Save Changes'));
             expect(mockApi.put.mock.calls.at(-1)?.[1]).not.toHaveProperty('card_titles');
             expect(mockApi.put.mock.calls.at(-1)?.[1]).not.toHaveProperty('igsn_field_layout');
+            expect(mockApi.put.mock.calls.at(-1)?.[1]).not.toHaveProperty('show_missing_values');
         });
         it('allows independent conditional resource headings and saves an active input without IGSN data', async () => {
             const user = await open(customTemplate);
@@ -335,6 +336,38 @@ describe('LandingPageTemplatesPage', () => {
                 contributors: 'New Contributors',
             });
             expect(saved).not.toHaveProperty('igsn_field_layout');
+            expect(saved).not.toHaveProperty('show_missing_values');
+        });
+        it('turns N/A off for one IGSN template and keeps the choice across tabs and a field layout reset', async () => {
+            const user = await open({ ...clone, igsn_field_layout: moveField(DEFAULT_FIELD_LAYOUT, 'purpose', 'acquisition', 2, []) });
+            await user.click(tab('Metadata fields'));
+            const toggle = () => screen.getByRole('switch', { name: 'Show N/A for missing values' });
+            expect(toggle()).toBeChecked();
+            expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+            await user.click(toggle());
+            expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+            await user.click(tab('Settings'));
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Reset field layout'));
+            expect(toggle()).not.toBeChecked();
+            await user.click(button('Save Changes'));
+            expect(mockApi.put.mock.calls.at(-1)?.[1]).toMatchObject({ show_missing_values: false, igsn_field_layout: null });
+        });
+        it('loads a stored N/A choice, sends it only when changed and returns to it after an error', async () => {
+            const user = await open({ ...clone, show_missing_values: false });
+            await user.click(button('Save Changes'));
+            expect(mockApi.put.mock.calls.at(-1)?.[1]).not.toHaveProperty('show_missing_values');
+            await user.click(button('Edit'));
+            await user.click(tab('Metadata fields'));
+            const toggle = screen.getByRole('switch', { name: 'Show N/A for missing values' });
+            expect(toggle).not.toBeChecked();
+            await user.click(toggle);
+            await user.click(tab('Visibility'));
+            mockApi.put.mockRejectedValueOnce(new ApiError('Request failed', 422, { errors: { show_missing_values: ['Choose on or off.'] } }));
+            await user.click(button('Save Changes'));
+            expect(await screen.findByRole('alert')).toHaveTextContent('Choose on or off.');
+            expect(screen.getByRole('switch', { name: 'Show N/A for missing values' })).toBeChecked();
+            expect(mockApi.put.mock.calls.at(-1)?.[1]).toMatchObject({ show_missing_values: true });
         });
         it('preserves pending edits across tabs and saves Purpose third in Acquisition', async () => {
             const user = await open();

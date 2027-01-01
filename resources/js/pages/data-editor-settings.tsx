@@ -22,6 +22,7 @@ import { LoadingButton } from '@/components/ui/loading-button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 import { getSelectAllState } from '@/lib/select-all';
 import { dataEditorSettings } from '@/routes';
 import { type BreadcrumbItem } from '@/types';
@@ -967,7 +968,7 @@ export default function EditorSettings({
                         summary={
                             <SettingsSectionSummary
                                 items={[
-                                    pluralizedCount(communities.length, 'community'),
+                                    pluralizedCount(communities.length, 'community', 'communities'),
                                     pluralizedCount(
                                         communities.reduce((count, community) => count + community.resources_count, 0),
                                         'assigned resource',
@@ -1048,7 +1049,7 @@ export default function EditorSettings({
                                                             dc.name
                                                         )}
                                                     </TableCell>
-                                                    <TableCell className="text-center">{dc.resources_count}</TableCell>
+                                                    <TableCell className="text-center">{formatNumber(dc.resources_count)}</TableCell>
                                                     <TableCell className="text-center">
                                                         {editingCommunityId === dc.id ? (
                                                             <div className="flex justify-center gap-1">

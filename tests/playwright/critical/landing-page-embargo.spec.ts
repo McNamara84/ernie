@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 import { navigateWithTlsRetry, prepareHtmlInterception } from '../helpers/navigation';
 
 const states = [
-    { name: 'running', date: '2027-01-01', due: false, notice: 'The data is under embargo until 01.01.2027.' },
-    { name: 'expired', date: '2027-01-01', due: true, notice: 'The data embargo expired on 01.01.2027; data is awaiting manual release.' },
+    { name: 'running', date: '2027-01-01', due: false, notice: 'The data is under embargo until 2027-01-01.' },
+    { name: 'expired', date: '2027-01-01', due: true, notice: 'The data embargo expired on 2027-01-01; data is awaiting manual release.' },
     { name: 'invalid date', date: null, due: false, notice: 'The data remains under embargo; the Available date needs correction.' },
 ] as const;
 

@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useBufferedYearRangeFilter } from '@/hooks/use-buffered-year-range-filter';
+import { formatNumber } from '@/lib/format';
 import { type ContactSelection, contactSelectionLabel } from '@/types/contact-persons';
 import type { ResourceFilterOptions, ResourceFilterState } from '@/types/resources';
 
@@ -605,7 +606,7 @@ export function ResourcesFilters({
                 <div className="ml-auto text-sm text-muted-foreground" role="status" aria-live="polite" aria-atomic="true">
                     {countStatus === 'failed' ? (
                         <span>
-                            Showing <span className="font-semibold text-foreground">{resultCount}</span>; total unavailable
+                            Showing <span className="font-semibold text-foreground">{formatNumber(resultCount)}</span>; total unavailable
                             {onRetryCount ? (
                                 <Button variant="link" size="sm" className="h-auto px-1 py-0" onClick={onRetryCount}>
                                     Retry
@@ -614,16 +615,16 @@ export function ResourcesFilters({
                         </span>
                     ) : countStatus === 'pending' || totalCount === null ? (
                         <span>
-                            Showing <span className="font-semibold text-foreground">{resultCount}</span>; counting total…
+                            Showing <span className="font-semibold text-foreground">{formatNumber(resultCount)}</span>; counting total…
                         </span>
                     ) : isFiltered ? (
                         <span>
-                            Showing <span className="font-semibold text-foreground">{resultCount}</span> of{' '}
-                            <span className="font-semibold text-foreground">{totalCount}</span> resources
+                            Showing <span className="font-semibold text-foreground">{formatNumber(resultCount)}</span> of{' '}
+                            <span className="font-semibold text-foreground">{formatNumber(totalCount)}</span> resources
                         </span>
                     ) : (
                         <span>
-                            <span className="font-semibold text-foreground">{totalCount}</span> resources total
+                            <span className="font-semibold text-foreground">{formatNumber(totalCount)}</span> resources total
                         </span>
                     )}
                 </div>

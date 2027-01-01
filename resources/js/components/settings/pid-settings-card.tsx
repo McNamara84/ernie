@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useVocabularyUpdate } from '@/hooks/use-vocabulary-update';
 import { apiErrorBody, apiRequest } from '@/lib/api-client';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import { getSelectAllState } from '@/lib/select-all';
 import { type SharedData } from '@/types';
@@ -100,21 +101,6 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
         }
     }, [pidSetting.type]);
 
-    const formatDate = (dateString: string | null) => {
-        if (!dateString) return 'Never';
-        try {
-            return new Date(dateString).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-        } catch {
-            return dateString;
-        }
-    };
-
     const { countLabel, sourceName } = getTypeLabels(pidSetting.type);
 
     return (
@@ -128,12 +114,12 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
                             <>
                                 <span className="flex items-center gap-1">
                                     <Database className="h-3.5 w-3.5" />
-                                    {localStatus.itemCount.toLocaleString()} {countLabel}
+                                    {formatNumber(localStatus.itemCount)} {countLabel}
                                 </span>
                                 <span className="text-muted-foreground/50">&bull;</span>
                                 <span className="flex items-center gap-1">
                                     <Calendar className="h-3.5 w-3.5" />
-                                    {formatDate(localStatus.lastUpdated)}
+                                    {localStatus.lastUpdated ? formatDateTime(localStatus.lastUpdated) : 'Never'}
                                 </span>
                             </>
                         ) : (
@@ -237,14 +223,14 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
                                     <span>
                                         {pidSetting.type === 'pid4inst' ? (
                                             <>
-                                                Source record counts require a full import ({updateInfo.remoteCount.toLocaleString()} records across
-                                                B2INST and DataCite). ERNIE currently offers {updateInfo.localCount.toLocaleString()} instruments.
+                                                Source record counts require a full import ({formatNumber(updateInfo.remoteCount)} records across
+                                                B2INST and DataCite). ERNIE currently offers {formatNumber(updateInfo.localCount)} instruments.
                                                 Overlapping and excluded records affect the final selection. Use Update Now to refresh both sources.
                                             </>
                                         ) : (
                                             <>
-                                                ERNIE contains {updateInfo.localCount.toLocaleString()} {countLabel}, but {sourceName} contains{' '}
-                                                {updateInfo.remoteCount.toLocaleString()} {countLabel}. Would you like to update the registry?
+                                                ERNIE contains {formatNumber(updateInfo.localCount)} {countLabel}, but {sourceName} contains{' '}
+                                                {formatNumber(updateInfo.remoteCount)} {countLabel}. Would you like to update the registry?
                                             </>
                                         )}
                                     </span>
@@ -253,7 +239,7 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
                                 <>
                                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                                     <span>
-                                        Remote record counts unchanged ({updateInfo.remoteCount.toLocaleString()} records); metadata freshness has not
+                                        Remote record counts unchanged ({formatNumber(updateInfo.remoteCount)} records); metadata freshness has not
                                         been checked. Use Update Now to refresh all metadata.
                                     </span>
                                 </>
@@ -261,7 +247,7 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
                                 <>
                                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                                     <span>
-                                        Registry is up to date ({updateInfo.localCount.toLocaleString()} {countLabel})
+                                        Registry is up to date ({formatNumber(updateInfo.localCount)} {countLabel})
                                     </span>
                                 </>
                             )}
@@ -270,8 +256,8 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
 
                     {pidSetting.type === 'pid4inst' && updateInfo?.sources && checkStatus === 'done' && (
                         <p className="mt-2 text-sm text-muted-foreground">
-                            B2INST: {(updateInfo.sources.b2inst?.remoteCount ?? 0).toLocaleString()} records; DataCite:{' '}
-                            {(updateInfo.sources.datacite?.remoteCount ?? 0).toLocaleString()} records. Source counts include overlaps and exclusions.
+                            B2INST: {formatNumber(updateInfo.sources.b2inst?.remoteCount ?? 0)} records; DataCite:{' '}
+                            {formatNumber(updateInfo.sources.datacite?.remoteCount ?? 0)} records. Source counts include overlaps and exclusions.
                         </p>
                     )}
 
@@ -281,8 +267,8 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
                             className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-700 dark:bg-amber-950/50 dark:text-amber-400"
                         >
                             <p>
-                                The last registry update excluded {localStatus.excludedCount} instrument{localStatus.excludedCount === 1 ? '' : 's'}.{' '}
-                                Existing dataset links were preserved.
+                                The last registry update excluded {formatNumber(localStatus.excludedCount ?? 0)} instrument
+                                {localStatus.excludedCount === 1 ? '' : 's'}. Existing dataset links were preserved.
                             </p>
                             {(localStatus.exclusions?.length ?? 0) > 0 && (
                                 <details className="mt-2">

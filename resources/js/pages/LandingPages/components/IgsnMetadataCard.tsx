@@ -13,14 +13,16 @@ interface IgsnMetadataCardProps {
     heading?: string;
     fields: IgsnField[];
     values: ReturnType<typeof buildIgsnFieldValues>;
+    /** Show N/A for fields without a value instead of leaving them out. */
+    showMissing?: boolean;
 }
 
-export function IgsnMetadataCard({ card, fields, values, heading }: IgsnMetadataCardProps) {
+export function IgsnMetadataCard({ card, fields, values, heading, showMissing = true }: IgsnMetadataCardProps) {
     // Split around the only grouped block to keep its separators and shared columns.
     const before: MetadataRow[] = [];
     const after: MetadataRow[] = [];
     const groups = fields.includes('description_groups') ? values.description_groups : [];
-    const missing = values.hasMetadata ? 'N/A' : null;
+    const missing = showMissing && values.hasMetadata ? 'N/A' : null;
     let rows = before;
     for (const id of fields) {
         if (id === 'description_groups' && groups.length) {

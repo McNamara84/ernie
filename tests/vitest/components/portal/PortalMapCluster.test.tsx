@@ -234,7 +234,7 @@ describe('PortalMapCluster', () => {
         expect(leafletState.markers[0].events.click).toBeUndefined();
     });
 
-    it('binds a resource popup only for returned point details', () => {
+    it('binds a resource popup to a point marker', () => {
         const features: PortalMapFeature[] = [
             {
                 kind: 'resource',
@@ -261,6 +261,46 @@ describe('PortalMapCluster', () => {
             minWidth: 200,
             maxWidth: 280,
         });
+    });
+
+    it.each([
+        ['box', { type: 'box' as const, north: 53, south: 51, east: 14, west: 12 }],
+        [
+            'polygon',
+            {
+                type: 'polygon' as const,
+                points: [
+                    { latitude: 51, longitude: 12 },
+                    { latitude: 51, longitude: 14 },
+                    { latitude: 53, longitude: 13 },
+                ],
+            },
+        ],
+    ])('shows a normal marker with a popup for a single %s at detail zoom', (_, geometry) => {
+        const features: PortalMapFeature[] = [
+            {
+                kind: 'resource',
+                id: '14',
+                position: { lat: 52, lng: 13 },
+                bounds: { north: 53, south: 51, east: 14, west: 12 },
+                geometry,
+                resource: {
+                    id: 6,
+                    identifier: '10.5880/survey',
+                    title: 'Regional survey',
+                    creators: [],
+                    resourceType: { slug: 'dataset', name: 'Dataset' },
+                    landingPageUrl: '/10.5880/survey',
+                },
+            },
+        ];
+
+        render(<ClusterLayer features={features} maxZoom={18} />);
+
+        expect(leafletState.markers).toHaveLength(1);
+        expect(leafletState.markers[0].position).toEqual([52, 13]);
+        expect(leafletState.markers[0].options.icon).toMatchObject({ className: 'portal-circle-marker' });
+        expect(leafletState.markers[0].bindPopup).toHaveBeenCalledWith(expect.stringContaining('Regional survey'), expect.anything());
     });
 
     it('uses material presentation for an IGSN marker and popup', () => {

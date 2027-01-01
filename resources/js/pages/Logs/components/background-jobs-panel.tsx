@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { apiRequest } from '@/lib/api-client';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
@@ -89,8 +90,6 @@ const statusContent: Record<JobStatus, { label: string; icon: LucideIcon; classN
 
 const finishedStatuses: JobStatus[] = ['completed', 'failed', 'cancelled', 'interrupted'];
 
-const formatNumber = (value: number): string => value.toLocaleString('en-US');
-
 function formatDuration(seconds: number): string {
     if (seconds < 60) return `${seconds} s`;
     const minutes = Math.floor(seconds / 60);
@@ -102,10 +101,8 @@ function formatDuration(seconds: number): string {
     return hours % 24 === 0 ? `${days} d` : `${days} d ${hours % 24} h`;
 }
 
-function formatTime(value: string | null): string {
-    return value === null
-        ? '—'
-        : new Intl.DateTimeFormat(undefined, { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+function timeLabel(value: string | null): string {
+    return value === null ? '—' : formatDateTime(value);
 }
 
 /** What the numbers of a job mean, or null when it reports none. */
@@ -138,7 +135,7 @@ function describeChanges(previous: BackgroundJob[], next: BackgroundJobsResponse
 }
 
 function timeText(job: BackgroundJob): string {
-    if (job.duration_seconds === null) return `Queued ${formatTime(job.queued_at)}`;
+    if (job.duration_seconds === null) return `Queued ${timeLabel(job.queued_at)}`;
 
     return job.status === 'paused' ? `Started ${formatDuration(job.duration_seconds)} ago` : `Running for ${formatDuration(job.duration_seconds)}`;
 }
@@ -244,7 +241,7 @@ function FinishedJobRow({ job, onAction }: { job: BackgroundJob; onAction: Reque
                 {job.error && <p className="mt-1 max-w-2xl text-sm break-words text-destructive">{job.error}</p>}
                 <JobActions job={job} onAction={onAction} />
             </TableCell>
-            <TableCell className="align-top tabular-nums">{formatTime(job.finished_at)}</TableCell>
+            <TableCell className="align-top tabular-nums">{timeLabel(job.finished_at)}</TableCell>
             <TableCell className="align-top tabular-nums">{job.duration_seconds === null ? '—' : formatDuration(job.duration_seconds)}</TableCell>
             <TableCell className="align-top">{initiator(job) ?? 'System'}</TableCell>
         </TableRow>
