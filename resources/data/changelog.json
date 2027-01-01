@@ -220,6 +220,10 @@
             {
                 "title": "Coordinates without added zeros",
                 "description": "ERNIE added zeros to coordinates, for example -19.70000000 for -19.7. The Data Editor, DataCite XML and Dublin Core in OAI-PMH now show only the digits that were entered. The Data Editor and uploaded files also keep eight decimal places instead of six, so 52.38123456 stays complete."
+            },
+            {
+                "title": "Clear button in the portal filters",
+                "description": "On small screens, the button that closes the filters of the search portals covered the Clear button. A tap on Clear could close the filters instead of removing them. Both buttons now have their own space."
             }
         ]
     },
